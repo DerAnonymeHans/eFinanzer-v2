@@ -5,13 +5,12 @@ namespace eFinanzer.Common.Database.Models;
 public record Budget
 {
     public int Id { get; init; }
-    
+
     [MaxLength(10)]
     public required string AccountingUnitKey { get; init; }
     public AccountingUnit? AccountingUnit { get; init; }
-    
+
     [MaxLength(10)]
     public required string FiscalYearKey { get; init; }
     public FiscalYear? FiscalYear { get; init; }
-    
 };

@@ -10,8 +10,14 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
 
     public DbSet<Budget> Budgets => Set<Budget>();
 
+    public DbSet<BudgetGroup> BudgetGroups => Set<BudgetGroup>();
+
+    public DbSet<BudgetPot> BudgetPots => Set<BudgetPot>();
+
     public DbSet<Receipt> Receipts => Set<Receipt>();
-    
+
+    public DbSet<ReceiptPosition> ReceiptPositions => Set<ReceiptPosition>();
+
     public DbSet<RoleChangeRequest> RoleChangeRequests => Set<RoleChangeRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -22,17 +28,20 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
         {
             entity.HasKey(a => a.Key);
 
-            entity.HasMany(a => a.FiscalYears)
+            entity
+                .HasMany(a => a.FiscalYears)
                 .WithOne(f => f.AccountingUnit)
                 .HasForeignKey(f => f.AccountingUnitKey)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            entity.HasMany(a => a.Receipts)
+            entity
+                .HasMany(a => a.Receipts)
                 .WithOne(r => r.AccountingUnit)
                 .HasForeignKey(r => r.AccountingUnitKey)
                 .OnDelete(DeleteBehavior.Restrict);
-            
-            entity.HasMany(x => x.Budgets)
+
+            entity
+                .HasMany(x => x.Budgets)
                 .WithOne(x => x.AccountingUnit)
                 .HasForeignKey(x => x.AccountingUnitKey)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -42,12 +51,14 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
         {
             entity.HasKey(f => new { f.AccountingUnitKey, f.Key });
 
-            entity.HasMany(f => f.Budgets)
+            entity
+                .HasMany(f => f.Budgets)
                 .WithOne(b => b.FiscalYear)
                 .HasForeignKey(b => new { b.AccountingUnitKey, b.FiscalYearKey })
                 .OnDelete(DeleteBehavior.Restrict);
 
-            entity.HasMany(f => f.Receipts)
+            entity
+                .HasMany(f => f.Receipts)
                 .WithOne(r => r.FiscalYear)
                 .HasForeignKey(r => new { r.AccountingUnitKey, r.FiscalYearKey })
                 .OnDelete(DeleteBehavior.Restrict);
