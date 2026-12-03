@@ -70,5 +70,10 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
 
             entity.HasIndex(r => r.RequestedBy);
         });
+
+        modelBuilder.Entity<Receipt>(entity =>
+        {
+            entity.ComplexProperty(r => r.Receiver, receiver => receiver.ToJson());
+        });
     }
 }
