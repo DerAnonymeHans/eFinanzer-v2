@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
 
 #nullable disable
 
@@ -23,7 +24,8 @@ namespace eFinanzer.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "payment_type", new[] { "bank", "cash" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_position_state", new[] { "disbursed", "planned", "spent" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_position_state", new[] { "completed", "payable", "planned" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_type", new[] { "budget_installment", "carryover", "standard" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_change_request_resolution", new[] { "approved", "dismissed" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
@@ -148,12 +150,14 @@ namespace eFinanzer.Migrations
                     b.Property<int>("BudgetPotId")
                         .HasColumnType("integer");
 
-                    b.Property<string>("CreatorEmail")
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatorId")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Description")
-                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("FiscalYearKey")
@@ -161,11 +165,19 @@ namespace eFinanzer.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<PaymentType>("PaymentType")
+                        .HasColumnType("payment_type");
+
                     b.Property<DateOnly>("ReceiptAt")
                         .HasColumnType("date");
 
-                    b.Property<DateOnly>("ReceiptCreated")
-                        .HasColumnType("date");
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Receiver", "eFinanzer.Common.Database.Models.Receipt.Receiver#ReceiptReceiver", b1 =>
                         {
@@ -173,7 +185,7 @@ namespace eFinanzer.Migrations
 
                             b1.Property<string>("Addressline2");
 
-                            b1.Property<string>("IBAN");
+                            b1.Property<string>("Iban");
 
                             b1.Property<string>("Name")
                                 .IsRequired();
@@ -189,6 +201,9 @@ namespace eFinanzer.Migrations
 
                     b.HasIndex("AccountingUnitKey", "FiscalYearKey");
 
+                    b.HasIndex("Number", "AccountingUnitKey", "FiscalYearKey")
+                        .IsUnique();
+
                     b.ToTable("Receipts");
                 });
 
@@ -203,6 +218,12 @@ namespace eFinanzer.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("numeric");
 
+                    b.Property<string>("Comment")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("DepositAmount")
                         .HasColumnType("numeric");
 
@@ -212,6 +233,12 @@ namespace eFinanzer.Migrations
 
                     b.Property<int>("ReceiptId")
                         .HasColumnType("integer");
+
+                    b.Property<ReceiptPositionState>("State")
+                        .HasColumnType("receipt_position_state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
@@ -355,7 +382,7 @@ namespace eFinanzer.Migrations
             modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptPosition", b =>
                 {
                     b.HasOne("eFinanzer.Common.Database.Models.Receipt", "Receipt")
-                        .WithMany()
+                        .WithMany("Positions")
                         .HasForeignKey("ReceiptId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -377,6 +404,11 @@ namespace eFinanzer.Migrations
                     b.Navigation("Budgets");
 
                     b.Navigation("Receipts");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.Receipt", b =>
+                {
+                    b.Navigation("Positions");
                 });
 #pragma warning restore 612, 618
         }

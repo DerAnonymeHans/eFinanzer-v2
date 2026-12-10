@@ -5,6 +5,7 @@ using eFinanzer.Features.ManageFiscalYears.Tasks.UpdateFiscalYear;
 using eFinanzer.Features.ManageFiscalYears.Tasks.UpdateFiscalYear.Errors;
 using eFinanzer.Features.ManageFiscalYears.Tasks.UpdateFiscalYear.Models;
 using eFinanzer.Tests.Infrastructure;
+using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -169,12 +170,9 @@ public class UpdateFiscalYearTaskTests(DatabaseFixture database) : DatabaseTest(
 
     private async Task AddReceipt(string accountingUnitKey, DateOnly receiptAt)
     {
-        Context.Receipts.Add(new Receipt
-        {
-            AccountingUnitKey = accountingUnitKey,
-            FiscalYearKey = "2026",
-            ReceiptAt = receiptAt,
-        });
+        // Receipt numbers are unique per fiscal year
+        var number = $"A{await Context.Receipts.CountAsync(TestContext.Current.CancellationToken)}A";
+        Context.Receipts.Add(ReceiptWithBudgetPot(accountingUnitKey, "2026", number) with { ReceiptAt = receiptAt });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 

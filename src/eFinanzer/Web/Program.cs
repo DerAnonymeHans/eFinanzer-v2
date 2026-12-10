@@ -11,6 +11,7 @@ using eFinanzer.Features.GetUsers;
 using eFinanzer.Features.ManageAccountingUnits;
 using eFinanzer.Features.ManageAdministrationRoles;
 using eFinanzer.Features.ManageFiscalYears;
+using eFinanzer.Features.ManageReceipts;
 using eFinanzer.Features.ManageRoleChangeRequests;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -33,6 +34,7 @@ builder.Services.AddDatabase(builder.Configuration);
 builder.Services.AddManageAccountingUnits();
 builder.Services.AddManageAdministrationRoles();
 builder.Services.AddManageFiscalYears();
+builder.Services.AddManageReceipts();
 builder.Services.AddManageRoleChangeRequests();
 builder.Services.AddGetUsers();
 builder.Services.AddGetUserAccess();

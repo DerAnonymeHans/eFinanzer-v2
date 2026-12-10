@@ -100,6 +100,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage-receipts/create-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/delete-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DeleteReceipt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/get-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/list-receipt-receivers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReceiptReceivers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/list-receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReceipts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/update-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateReceipt"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage-fiscal-years/create-fiscal-year": {
         parameters: {
             query?: never;
@@ -386,6 +482,9 @@ export interface components {
             /** @enum {string} */
             type: "CreateAccountingUnitGroupsError";
         };
+        CreatedReceiptDto: {
+            number: string;
+        };
         CreateFiscalYearCommand: {
             key: string;
             accountingUnitKey: string;
@@ -394,6 +493,27 @@ export interface components {
             startDate: string;
             /** Format: date */
             endDate: string;
+        };
+        CreateReceiptPosition: {
+            description: string;
+            comment?: null | string;
+            /** Format: double */
+            amount: number | string;
+            /** Format: double */
+            depositAmount?: number | string;
+            state: components["schemas"]["ReceiptPositionState"];
+        };
+        CreateReceiptRequest: {
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            /** Format: date */
+            receiptAt: string;
+            description?: null | string;
+            paymentType: components["schemas"]["PaymentType"];
+            receiver?: null | components["schemas"]["ReceiptReceiverDto"];
+            /** Format: int32 */
+            budgetPotId: number | string;
+            positions: components["schemas"]["CreateReceiptPosition"][];
         };
         CreateRoleChangeRequestBody: {
             comment?: null | string;
@@ -479,6 +599,57 @@ export interface components {
             /** Format: int32 */
             budgetsCount: number | string;
         };
+        GetReceiptDto: {
+            number: string;
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            /** Format: date */
+            receiptAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            creatorId: string;
+            description?: null | string;
+            paymentType: components["schemas"]["PaymentType"];
+            receiver?: null | components["schemas"]["ReceiptReceiverDto"];
+            /** Format: int32 */
+            budgetPotId: number | string;
+            positions: components["schemas"]["ReceiptPositionDto"][];
+        };
+        GetReceiptListDto: {
+            number: string;
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            /** Format: date */
+            receiptAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            creatorId: string;
+            description?: null | string;
+            paymentType: components["schemas"]["PaymentType"];
+            receiver?: null | components["schemas"]["ReceiptReceiverDto"];
+            /** Format: int32 */
+            budgetPotId: number | string;
+            /** Format: int32 */
+            positionsCount: number | string;
+            /** Format: double */
+            totalAmount: number | string;
+            /** Format: double */
+            totalDepositAmount: number | string;
+        };
+        GetReceiptReceiverDto: {
+            name: string;
+            iban?: null | string;
+            addressline1?: null | string;
+            addressline2?: null | string;
+            /** Format: date */
+            lastReceiptAt: string;
+            /** Format: int32 */
+            receiptsCount: number | string;
+        };
         GetRoleChangeRequestDto: {
             /** Format: int32 */
             id: number | string;
@@ -546,16 +717,59 @@ export interface components {
              */
             offset: number | string;
         };
+        PageOfGetReceiptListDto: {
+            items: components["schemas"]["GetReceiptListDto"][];
+            /** Format: int32 */
+            totalCount: number | string;
+        };
+        PageOfGetReceiptReceiverDto: {
+            items: components["schemas"]["GetReceiptReceiverDto"][];
+            /** Format: int32 */
+            totalCount: number | string;
+        };
         PageOfGetRoleChangeRequestDto: {
             items: components["schemas"]["GetRoleChangeRequestDto"][];
             /** Format: int32 */
             totalCount: number | string;
         };
+        /** @enum {unknown} */
+        PaymentType: "Bank" | "Cash";
         PendingRoleChangeRequestAlreadyExistsError: {
             message?: string;
             parentError?: null | components["schemas"]["Error"];
             /** @enum {string} */
             type: "PendingRoleChangeRequestAlreadyExistsError";
+        };
+        ReceiptNumbersExhaustedError: {
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            message?: string;
+            parentError?: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "ReceiptNumbersExhaustedError";
+        };
+        ReceiptPositionDto: {
+            /** Format: int32 */
+            id: number | string;
+            description: string;
+            comment?: null | string;
+            /** Format: double */
+            amount: number | string;
+            /** Format: double */
+            depositAmount: number | string;
+            state: components["schemas"]["ReceiptPositionState"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @enum {unknown} */
+        ReceiptPositionState: "Planned" | "Payable" | "Completed";
+        ReceiptReceiverDto: {
+            name: string;
+            iban?: null | string;
+            addressline1?: null | string;
+            addressline2?: null | string;
         };
         /** @enum {unknown} */
         ResolutionStatus: "Dismissed" | "Approved" | null;
@@ -616,6 +830,27 @@ export interface components {
             startDate: string;
             /** Format: date */
             endDate: string;
+        };
+        UpdateReceiptPosition: {
+            /** Format: int32 */
+            id?: null | number | string;
+            description: string;
+            comment?: null | string;
+            /** Format: double */
+            amount: number | string;
+            /** Format: double */
+            depositAmount?: number | string;
+            state: components["schemas"]["ReceiptPositionState"];
+        };
+        UpdateReceiptRequest: {
+            /** Format: date */
+            receiptAt: string;
+            description?: null | string;
+            paymentType: components["schemas"]["PaymentType"];
+            receiver?: null | components["schemas"]["ReceiptReceiverDto"];
+            /** Format: int32 */
+            budgetPotId: number | string;
+            positions: components["schemas"]["UpdateReceiptPosition"][];
         };
         UserAccess: {
             accountingUnits: components["schemas"]["AccountingUnitDto"][];
@@ -857,6 +1092,263 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplyRoleChangeError"];
+                };
+            };
+        };
+    };
+    CreateReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedReceiptDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptNumbersExhaustedError"];
+                };
+            };
+        };
+    };
+    DeleteReceipt: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    GetReceipt: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetReceiptDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    GetReceiptReceivers: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                search?: string;
+                PageSize: number | string;
+                Offset?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOfGetReceiptReceiverDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidOffsetPaginationError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    GetReceipts: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                PaymentType?: components["schemas"]["PaymentType"];
+                PositionStates?: components["schemas"]["ReceiptPositionState"][];
+                ReceiptAtFrom?: string;
+                ReceiptAtTo?: string;
+                CreatedAtFrom?: string;
+                CreatedAtTo?: string;
+                BudgetPotId?: number | string;
+                CreatorId?: string;
+                Description?: string;
+                PositionDescription?: string;
+                Receiver?: string;
+                Search?: string;
+                PageSize: number | string;
+                Offset?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOfGetReceiptListDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    UpdateReceipt: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
                 };
             };
         };

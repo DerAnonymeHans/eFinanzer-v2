@@ -9,7 +9,7 @@
 	import { mobile } from '#lib/reactivity/is-mobile.svelte.js';
 	import { useUserAccess } from '#lib/stores/user-access.svelte.js';
 	import Logo from './Logo.svelte';
-	import SideNav from './SideNav.svelte';
+	import SideNav, { navItems } from './SideNav.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -18,30 +18,56 @@
 	let accountingUnitKey = $state<string>();
 	let fiscalYearKey = $state<string>();
 
-	// The menu entries are not routed yet, so they only count as selected outside of the routed pages
+	// Menu entries with a route are selected on their page, the others only outside of the routed pages
+	const routedNavItem = $derived(navItems.find((item) => item.route === page.route.id));
 	const onRoutedPage = $derived(page.url.pathname !== '/');
+	const shownPageKey = $derived(routedNavItem?.key ?? (onRoutedPage ? undefined : selectedPageKey));
 	const administrationSelected = $derived(page.url.pathname.startsWith('/administration'));
 	// The fiscal year page belongs to one Haushalt, which is then also the one selected in the navigation
 	const fiscalYearsPageKey = $derived(
 		page.route.id === '/haushaltsjahre-verwalten/[accountingUnitKey]' ? page.params.accountingUnitKey : undefined
 	);
+	// The pages of the menu entries belong to one Haushaltsjahr, the one in their URL
+	const urlAccountingUnitKey = $derived(
+		fiscalYearsPageKey ?? (routedNavItem ? page.params.accountingUnitKey : undefined)
+	);
+	const urlFiscalYearKey = $derived(routedNavItem ? page.params.fiscalYearKey : undefined);
+
+	// Keeps the Haushaltsjahr of the URL selected after leaving the page
+	$effect(() => {
+		if (urlAccountingUnitKey !== undefined) accountingUnitKey = urlAccountingUnitKey;
+		if (urlFiscalYearKey !== undefined) fiscalYearKey = urlFiscalYearKey;
+	});
 
 	// Only Haushalte and fiscal years the user has access to can be selected. Without a valid choice the first one is
 	// used, e.g. right after the user access was loaded.
 	const userAccess = useUserAccess();
 	const accountingUnits = $derived(userAccess.value?.accountingUnits ?? []);
 	const accountingUnit = $derived.by(() => {
-		const selectedKey = fiscalYearsPageKey ?? accountingUnitKey;
+		const selectedKey = urlAccountingUnitKey ?? accountingUnitKey;
 		return accountingUnits.find((unit) => unit.key === selectedKey) ?? accountingUnits[0];
 	});
-	const fiscalYear = $derived(
-		accountingUnit?.fiscalYears.find((year) => year.key === fiscalYearKey) ?? accountingUnit?.fiscalYears[0]
-	);
+	const fiscalYear = $derived.by(() => {
+		const selectedKey = urlFiscalYearKey ?? fiscalYearKey;
+		return accountingUnit?.fiscalYears.find((year) => year.key === selectedKey) ?? accountingUnit?.fiscalYears[0];
+	});
+
+	/** Shows the page of the menu entry in the Haushaltsjahr, or the start page without one */
+	function gotoNavItemPage(key: string, accountingUnitKey: string | undefined, fiscalYearKey: string | undefined) {
+		const route = navItems.find((item) => item.key === key)?.route;
+		if (route && accountingUnitKey && fiscalYearKey) void goto(resolve(route, { accountingUnitKey, fiscalYearKey }));
+		else void goto(resolve('/'));
+	}
 
 	function handleAccountingUnitChange(key: string) {
 		accountingUnitKey = key;
 		// Every Haushalt has its own fiscal years
 		fiscalYearKey = undefined;
+		// Shows the same page for the first Haushaltsjahr of the new Haushalt
+		if (routedNavItem) {
+			const firstFiscalYear = accountingUnits.find((unit) => unit.key === key)?.fiscalYears[0];
+			gotoNavItemPage(routedNavItem.key, key, firstFiscalYear?.key);
+		}
 		// Switches to the fiscal years of the new Haushalt, if the user may manage them
 		if (fiscalYearsPageKey !== undefined) {
 			const canManage = accountingUnits.find((unit) => unit.key === key)?.manageFiscalYears ?? false;
@@ -51,10 +77,15 @@
 		}
 	}
 
+	function handleFiscalYearChange(key: string) {
+		fiscalYearKey = key;
+		if (routedNavItem) gotoNavItemPage(routedNavItem.key, accountingUnit?.key, key);
+	}
+
 	function handlePageKeySelect(key: string) {
 		selectedPageKey = key;
 		drawerOpen = false;
-		void goto(resolve('/'));
+		gotoNavItemPage(key, accountingUnit?.key, fiscalYear?.key);
 	}
 
 	function handleEditFiscalYear() {
@@ -68,13 +99,13 @@
 
 {#snippet nav()}
 	<SideNav
-		selectedPageKey={onRoutedPage ? undefined : selectedPageKey}
+		selectedPageKey={shownPageKey}
 		onPageKeySelect={handlePageKeySelect}
 		{accountingUnits}
 		{accountingUnit}
 		onAccountingUnitChange={handleAccountingUnitChange}
 		{fiscalYear}
-		onFiscalYearChange={(key) => (fiscalYearKey = key)}
+		onFiscalYearChange={handleFiscalYearChange}
 		onNavigate={() => (drawerOpen = false)}
 		onEditFiscalYear={handleEditFiscalYear}
 		{administrationSelected}

@@ -1,0 +1,139 @@
+using eFinanzer.Common.Database;
+using eFinanzer.Common.Database.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt.Errors;
+using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt.Models;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt;
+
+public interface ICreateReceiptTask
+{
+    Task<Result<CreatedReceiptDto>> Create(CreateReceiptCommand command, CancellationToken ct);
+}
+
+public class CreateReceiptTask(
+    EFinanzerDbContext context,
+    TimeProvider timeProvider,
+    ILogger<CreateReceiptTask> logger
+    ) : ICreateReceiptTask
+{
+    /// <summary>
+    /// Random numbers tried before giving up. A fiscal year has far fewer receipts than the 6760 possible numbers, so a
+    /// free one is almost always found at the first try.
+    /// </summary>
+    internal const int MaxNumberAttempts = 100;
+
+    /// <summary>
+    /// A concurrently created receipt can take the chosen number, in which case another one is chosen
+    /// </summary>
+    internal const int MaxSaveAttempts = 3;
+
+    public async Task<Result<CreatedReceiptDto>> Create(CreateReceiptCommand command, CancellationToken ct)
+    {
+        Result[] validations =
+        [
+            ReceiptValidation.ValidateDescription(command.Description),
+            ReceiptValidation.ValidatePaymentType(command.PaymentType),
+            ReceiptValidation.ValidateReceiver(command.Receiver),
+            ReceiptValidation.ValidatePositionCount(command.Positions?.Length),
+            .. command.Positions?.Select((x, i) => ReceiptValidation.ValidatePosition(i, x.Description, x.Comment,
+                x.Amount, x.DepositAmount, x.State)) ?? [],
+        ];
+        var failedValidation = validations.FirstOrDefault(x => x.IsError);
+        if (failedValidation is not null)
+            return failedValidation.Error!;
+
+        var referenceValidation = await context.ValidateReferences(command.AccountingUnitKey, command.FiscalYearKey,
+            command.ReceiptAt, command.BudgetPotId, ct);
+        if (referenceValidation.IsError)
+            return referenceValidation.Error;
+
+        for (var saveAttempt = 1; ; saveAttempt++)
+        {
+            var number = await FindFreeNumber(command.AccountingUnitKey, command.FiscalYearKey, ct);
+            if (number is null)
+                return new ReceiptNumbersExhaustedError(command.AccountingUnitKey, command.FiscalYearKey);
+
+            context.Receipts.Add(CreateReceipt(command, number));
+            try
+            {
+                await context.SaveChangesAsync(ct);
+            }
+            // very unlikely case
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } && saveAttempt < MaxSaveAttempts)
+            {
+                logger.LogWarning("Receipt number {ReceiptNumber} of fiscal year {FiscalYearKey} of accounting unit " +
+                                  "{AccountingUnitKey} was taken concurrently, retrying with another one",
+                    number, command.FiscalYearKey, command.AccountingUnitKey);
+                context.ChangeTracker.Clear();
+                continue;
+            }
+
+            logger.LogInformation("Created receipt {ReceiptNumber} in fiscal year {FiscalYearKey} of accounting unit {AccountingUnitKey}",
+                number, command.FiscalYearKey, command.AccountingUnitKey);
+            return new CreatedReceiptDto { Number = number };
+        }
+    }
+
+    /// <summary>
+    /// Random number not used in the fiscal year yet, null if none was found within <see cref="MaxNumberAttempts"/>
+    /// </summary>
+    private async Task<string?> FindFreeNumber(string accountingUnitKey, string fiscalYearKey, CancellationToken ct)
+    {
+        var usedNumbers = await context.Receipts
+            .Where(x => x.AccountingUnitKey == accountingUnitKey && x.FiscalYearKey == fiscalYearKey)
+            .Select(x => x.Number)
+            .ToHashSetAsync(ct);
+
+        for (var i = 0; i < MaxNumberAttempts; i++)
+        {
+            var number = GenerateNumber();
+            if (!usedNumbers.Contains(number))
+                return number;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Letter, digit, letter, e.g. <c>K7Q</c>
+    /// </summary>
+    public static string GenerateNumber()
+        => $"{RandomLetter()}{Random.Shared.Next(10)}{RandomLetter()}";
+
+    private static char RandomLetter() => (char)('A' + Random.Shared.Next(26));
+
+    private Receipt CreateReceipt(CreateReceiptCommand command, string number)
+    {
+        var now = timeProvider.GetUtcNow();
+        return new Receipt
+        {
+            Number = number,
+            AccountingUnitKey = command.AccountingUnitKey,
+            FiscalYearKey = command.FiscalYearKey,
+            CreatorId = command.CreatorId,
+            CreatedAt = now,
+            UpdatedAt = now,
+            ReceiptAt = command.ReceiptAt,
+            Description = command.Description,
+            PaymentType = command.PaymentType,
+            Receiver = command.Receiver?.ToEntity(),
+            BudgetPotId = command.BudgetPotId,
+            Positions = command.Positions
+                .Select(x => new ReceiptPosition
+                {
+                    // Set by EF from the receipt it is added with
+                    ReceiptId = 0,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    Description = x.Description.Trim(),
+                    Comment = x.Comment,
+                    Amount = x.Amount,
+                    DepositAmount = x.DepositAmount,
+                    State = x.State,
+                })
+                .ToList(),
+        };
+    }
+}
