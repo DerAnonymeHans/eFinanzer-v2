@@ -6,6 +6,7 @@ using eFinanzer.Common.Endpoints;
 using eFinanzer.Common.Integrations.Keycloak;
 using eFinanzer.Common.Results;
 using eFinanzer.Common.Tasks.GetRoleChanges;
+using eFinanzer.Common.Tasks.HandleFileStorage;
 using eFinanzer.Features.GetUserAccess;
 using eFinanzer.Features.GetUsers;
 using eFinanzer.Features.ManageAccountingUnits;
@@ -30,6 +31,7 @@ builder.Services.AddAuth(builder.Configuration, builder.Environment);
 builder.Services.AddFrontendCors(builder.Configuration);
 builder.Services.AddKeycloakAdmin(builder.Configuration);
 builder.Services.AddScoped<IHandleRoleChangesTask, HandleRoleChangesTask>();
+builder.Services.AddFileStorage();
 builder.Services.AddDatabase(builder.Configuration);
 builder.Services.AddManageAccountingUnits();
 builder.Services.AddManageAdministrationRoles();
@@ -44,6 +46,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddOpenApi(options => options
     .AddDocumentTransformer<KeycloakSecuritySchemeTransformer>()
+    .AddDocumentTransformer<ErrorSchemasDocumentTransformer>()
     .AddSchemaTransformer<ErrorTypeSchemaTransformer>());
 
 var app = builder.Build();
