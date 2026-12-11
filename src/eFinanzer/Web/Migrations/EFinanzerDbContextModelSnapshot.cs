@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
 
 #nullable disable
 
@@ -23,7 +24,8 @@ namespace eFinanzer.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "payment_type", new[] { "bank", "cash" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_position_state", new[] { "disbursed", "planned", "spent" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_position_state", new[] { "completed", "payable", "planned" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_type", new[] { "budget_installment", "carryover", "standard" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_change_request_resolution", new[] { "approved", "dismissed" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
@@ -69,6 +71,45 @@ namespace eFinanzer.Migrations
                     b.ToTable("Budgets");
                 });
 
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.BudgetGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BudgetId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BudgetId");
+
+                    b.ToTable("BudgetGroups");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.BudgetPot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BudgetGroupId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Expenditure")
+                        .HasColumnType("numeric");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BudgetGroupId");
+
+                    b.ToTable("BudgetPots");
+                });
+
             modelBuilder.Entity("eFinanzer.Common.Database.Models.FiscalYear", b =>
                 {
                     b.Property<string>("AccountingUnitKey")
@@ -106,19 +147,107 @@ namespace eFinanzer.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<int>("BudgetPotId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
                     b.Property<string>("FiscalYearKey")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<PaymentType>("PaymentType")
+                        .HasColumnType("payment_type");
+
                     b.Property<DateOnly>("ReceiptAt")
                         .HasColumnType("date");
 
+                    b.Property<ReceiptType>("Type")
+                        .HasColumnType("receipt_type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Receiver", "eFinanzer.Common.Database.Models.Receipt.Receiver#ReceiptReceiver", b1 =>
+                        {
+                            b1.Property<string>("Addressline1");
+
+                            b1.Property<string>("Addressline2");
+
+                            b1.Property<string>("Iban");
+
+                            b1.Property<string>("Name")
+                                .IsRequired();
+
+                            b1
+                                .ToJson("Receiver")
+                                .HasColumnType("jsonb");
+                        });
+
                     b.HasKey("Id");
+
+                    b.HasIndex("BudgetPotId");
 
                     b.HasIndex("AccountingUnitKey", "FiscalYearKey");
 
+                    b.HasIndex("Number", "AccountingUnitKey", "FiscalYearKey")
+                        .IsUnique();
+
                     b.ToTable("Receipts");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptPosition", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("Comment")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("DepositAmount")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("ReceiptId")
+                        .HasColumnType("integer");
+
+                    b.Property<ReceiptPositionState>("State")
+                        .HasColumnType("receipt_position_state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiptId");
+
+                    b.ToTable("ReceiptPositions");
                 });
 
             modelBuilder.Entity("eFinanzer.Common.Database.Models.RoleChangeRequest", b =>
@@ -193,6 +322,28 @@ namespace eFinanzer.Migrations
                     b.Navigation("FiscalYear");
                 });
 
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.BudgetGroup", b =>
+                {
+                    b.HasOne("eFinanzer.Common.Database.Models.Budget", "Budget")
+                        .WithMany()
+                        .HasForeignKey("BudgetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Budget");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.BudgetPot", b =>
+                {
+                    b.HasOne("eFinanzer.Common.Database.Models.BudgetGroup", "BudgetGroup")
+                        .WithMany()
+                        .HasForeignKey("BudgetGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BudgetGroup");
+                });
+
             modelBuilder.Entity("eFinanzer.Common.Database.Models.FiscalYear", b =>
                 {
                     b.HasOne("eFinanzer.Common.Database.Models.AccountingUnit", "AccountingUnit")
@@ -212,6 +363,12 @@ namespace eFinanzer.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("eFinanzer.Common.Database.Models.BudgetPot", "BudgetPot")
+                        .WithMany()
+                        .HasForeignKey("BudgetPotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("eFinanzer.Common.Database.Models.FiscalYear", "FiscalYear")
                         .WithMany("Receipts")
                         .HasForeignKey("AccountingUnitKey", "FiscalYearKey")
@@ -220,7 +377,20 @@ namespace eFinanzer.Migrations
 
                     b.Navigation("AccountingUnit");
 
+                    b.Navigation("BudgetPot");
+
                     b.Navigation("FiscalYear");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptPosition", b =>
+                {
+                    b.HasOne("eFinanzer.Common.Database.Models.Receipt", "Receipt")
+                        .WithMany("Positions")
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Receipt");
                 });
 
             modelBuilder.Entity("eFinanzer.Common.Database.Models.AccountingUnit", b =>
@@ -237,6 +407,11 @@ namespace eFinanzer.Migrations
                     b.Navigation("Budgets");
 
                     b.Navigation("Receipts");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.Receipt", b =>
+                {
+                    b.Navigation("Positions");
                 });
 #pragma warning restore 612, 618
         }

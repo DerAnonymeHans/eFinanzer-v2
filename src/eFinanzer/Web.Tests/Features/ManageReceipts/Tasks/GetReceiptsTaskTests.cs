@@ -1,0 +1,342 @@
+using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
+using eFinanzer.Common.Pagination;
+using eFinanzer.Common.Pagination.Errors;
+using eFinanzer.Common.Results.Errors;
+using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts;
+using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts.Models;
+using eFinanzer.Tests.Infrastructure;
+using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
+
+namespace eFinanzer.Tests.Features.ManageReceipts.Tasks;
+
+public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(database)
+{
+    private static readonly OffsetPagination AllItems = new(100);
+
+    private BudgetPots _budgetPots = null!;
+    private int _otherBudgetPotId;
+
+    private GetReceiptsTask MyTask => new(Database.CreateContext());
+
+    public override async ValueTask InitializeAsync()
+    {
+        await base.InitializeAsync();
+        _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
+
+        var otherBudgetPot = new BudgetPot
+        {
+            BudgetGroupId = 0,
+            BudgetGroup = new BudgetGroup { BudgetId = 0, Budget = new Budget { AccountingUnitKey = "fsr", FiscalYearKey = "2026" } },
+        };
+        Context.BudgetPots.Add(otherBudgetPot);
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _otherBudgetPotId = otherBudgetPot.Id;
+
+        Context.Receipts.AddRange(
+            Receipt("A1A", _budgetPots.Fsr2026,
+                positions: [Position("Sterni Kasten", -15m) with { DepositAmount = 4m }, Position("Pfandrückgabe", 4m, ReceiptPositionState.Planned) with { DepositAmount = -4m }]) with
+            {
+                ReceiptAt = new DateOnly(2026, 2, 1),
+                CreatedAt = new DateTimeOffset(2026, 2, 1, 10, 0, 0, TimeSpan.Zero),
+                CreatorId = "alice",
+                PaymentType = PaymentType.Bank,
+                Description = "Sommerfest Getränke",
+                Receiver = new ReceiptReceiver { Name = "Getränke Müller", Iban = "DE89370400440532013000" },
+            },
+            Receipt("B2B", _budgetPots.Fsr2026, positions: [Position("Flyer", -30m, ReceiptPositionState.Payable)]) with
+            {
+                ReceiptAt = new DateOnly(2026, 5, 10),
+                CreatedAt = new DateTimeOffset(2026, 5, 10, 10, 0, 0, TimeSpan.Zero),
+                CreatorId = "bob",
+                PaymentType = PaymentType.Cash,
+                Type = ReceiptType.BudgetInstallment,
+                Description = "Druckkosten",
+                Receiver = new ReceiptReceiver { Name = "Copyshop" },
+            },
+            Receipt("C3C", _otherBudgetPotId) with
+            {
+                ReceiptAt = new DateOnly(2026, 9, 15),
+                CreatedAt = new DateTimeOffset(2026, 9, 15, 10, 0, 0, TimeSpan.Zero),
+                CreatorId = "alice",
+                PaymentType = PaymentType.Cash,
+                Description = "100%_sicher",
+            },
+            // Same texts in other fiscal years, which must never show up
+            Receipt("A1A", _budgetPots.Fsr2027, fiscalYearKey: "2027", positions: [Position("Sterni Kasten")]) with { Description = "Sommerfest Getränke" },
+            Receipt("A1A", _budgetPots.Stura2026, accountingUnitKey: "stura", positions: [Position("Sterni Kasten")]) with { Description = "Sommerfest Getränke" });
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<string[]> GetNumbers(GetReceiptsFilter filter)
+    {
+        var result = await MyTask.GetAll("fsr", "2026", filter, AllItems, CancellationToken.None);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        return result.Value.Items.Select(x => x.Number).ToArray();
+    }
+
+    [Fact]
+    public async Task GetAll_NoFilter_ReturnsReceiptsOfFiscalYearLatestFirst()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter(), AllItems, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["C3C", "B2B", "A1A"], result.Value.Items.Select(x => x.Number));
+        Assert.Equal(3, result.Value.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetAll_Receipts_ReturnsEarliestPositionState()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter(), AllItems, CancellationToken.None);
+
+        // Assert
+        var states = result.Value!.Items.ToDictionary(x => x.Number, x => x.State);
+        // Completed and Planned: Planned comes first, although "completed" sorts before "planned" in the database
+        Assert.Equal(ReceiptPositionState.Planned, states["A1A"]);
+        Assert.Equal(ReceiptPositionState.Payable, states["B2B"]);
+        Assert.Null(states["C3C"]);
+    }
+
+    private async Task<Dictionary<string, (decimal Bank, decimal Cash, decimal Deposit)>> GetRunningTotals(
+        GetReceiptsFilter filter, OffsetPagination? pagination = null)
+    {
+        var result = await MyTask.GetAll("fsr", "2026", filter, pagination ?? AllItems, CancellationToken.None);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        return result.Value.Items.ToDictionary(x => x.Number,
+            x => (x.RunningBankAmount, x.RunningCashAmount, x.RunningDepositAmount));
+    }
+
+    [Fact]
+    public async Task GetAll_WithoutRunningTotalStates_SumsAllPositionsOldestFirst()
+    {
+        // Act
+        var totals = await GetRunningTotals(new GetReceiptsFilter());
+
+        // Assert
+        // A1A (bank): -15 completed and +4 planned, deposits +4 and -4. B2B (cash): -30 payable. C3C (cash): no positions
+        Assert.Equal((-11m, 0m, 0m), totals["A1A"]);
+        Assert.Equal((-11m, -30m, 0m), totals["B2B"]);
+        Assert.Equal((-11m, -30m, 0m), totals["C3C"]);
+    }
+
+    [Fact]
+    public async Task GetAll_RunningTotalStates_OnlySumsReceiptsInThem()
+    {
+        // Act
+        var planned = await GetRunningTotals(new GetReceiptsFilter { RunningTotalStates = [ReceiptPositionState.Planned] });
+        var completed = await GetRunningTotals(new GetReceiptsFilter { RunningTotalStates = [ReceiptPositionState.Completed] });
+
+        // Assert
+        // A1A is planned as a whole, so its completed position is summed up as well
+        Assert.Equal((-11m, 0m, 0m), planned["A1A"]);
+        // B2B is payable and C3C has no state, so they are neither summed up nor get running totals
+        Assert.Equal((0m, 0m, 0m), planned["B2B"]);
+        Assert.Equal((0m, 0m, 0m), planned["C3C"]);
+        // No receipt is completed as a whole, although A1A has a completed position
+        Assert.All(completed.Values, x => Assert.Equal((0m, 0m, 0m), x));
+    }
+
+    [Fact]
+    public async Task GetAll_FilterAndPagination_RunningTotalsIncludeHiddenReceipts()
+    {
+        // Act
+        var filtered = await GetRunningTotals(new GetReceiptsFilter { PaymentType = PaymentType.Cash });
+        var secondPage = await GetRunningTotals(new GetReceiptsFilter(), new OffsetPagination(1, 1));
+
+        // Assert
+        // A1A is not shown, but its bank amount is still part of the balances after it
+        Assert.Equal((-11m, -30m, 0m), filtered["B2B"]);
+        Assert.Equal((-11m, -30m, 0m), Assert.Single(secondPage).Value);
+    }
+
+    [Fact]
+    public async Task GetAll_ReceiptsOnSameDay_RunningTotalsFollowTheOrderOfTheList()
+    {
+        // Arrange
+        var receiptAt = new DateOnly(2026, 10, 1);
+        var createdAt = new DateTimeOffset(2026, 10, 1, 10, 0, 0, TimeSpan.Zero);
+        await using (var context = Database.CreateContext())
+        {
+            context.Receipts.AddRange(
+                Receipt("D1D", _budgetPots.Fsr2026, positions: [Position("Erste", -1m)]) with
+                    { ReceiptAt = receiptAt, CreatedAt = createdAt, PaymentType = PaymentType.Bank },
+                Receipt("D2D", _budgetPots.Fsr2026, positions: [Position("Zweite", -2m)]) with
+                    { ReceiptAt = receiptAt, CreatedAt = createdAt, PaymentType = PaymentType.Bank },
+                Receipt("D3D", _budgetPots.Fsr2026, positions: [Position("Dritte", -4m)]) with
+                    { ReceiptAt = receiptAt, CreatedAt = createdAt.AddMinutes(1), PaymentType = PaymentType.Bank });
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter(), AllItems, CancellationToken.None);
+
+        // Assert
+        // Latest first, the same date and time sorted by number: each balance is the one below it plus its own amount
+        var items = result.Value!.Items.ToList();
+        Assert.Equal(["D3D", "D1D", "D2D", "C3C", "B2B", "A1A"], items.Select(x => x.Number));
+        Assert.Equal([-18m, -14m, -13m, -11m, -11m, -11m], items.Select(x => x.RunningBankAmount));
+    }
+
+    [Fact]
+    public async Task GetAll_UndefinedRunningTotalState_ReturnsInvalidInput()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter { RunningTotalStates = [(ReceiptPositionState)42] },
+            AllItems, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("RunningTotalStates", error.Field);
+    }
+
+    [Fact]
+    public async Task GetAll_ReceiptWithPositions_ReturnsTotals()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter(), AllItems, CancellationToken.None);
+
+        // Assert
+        var receipt = result.Value!.Items.Single(x => x.Number == "A1A");
+        Assert.Equal(2, receipt.PositionsCount);
+        Assert.Equal(-11m, receipt.TotalAmount);
+        Assert.Equal(0m, receipt.TotalDepositAmount);
+        Assert.Equal("Getränke Müller", receipt.Receiver?.Name);
+        Assert.Equal(ReceiptType.Standard, receipt.Type);
+        Assert.Equal(ReceiptType.BudgetInstallment, result.Value.Items.Single(x => x.Number == "B2B").Type);
+
+        var withoutPositions = result.Value.Items.Single(x => x.Number == "C3C");
+        Assert.Equal(0, withoutPositions.PositionsCount);
+        Assert.Equal(0m, withoutPositions.TotalAmount);
+        Assert.Null(withoutPositions.Receiver);
+    }
+
+    public static TheoryData<string, GetReceiptsFilter, string[]> Filters => new()
+    {
+        { "payment type", new GetReceiptsFilter { PaymentType = PaymentType.Cash }, ["C3C", "B2B"] },
+        { "one position state", new GetReceiptsFilter { PositionStates = [ReceiptPositionState.Planned] }, ["A1A"] },
+        // A1A has deposits of +4 and -4, which count even though they cancel out
+        { "with deposit amount", new GetReceiptsFilter { HasDepositAmount = true }, ["A1A"] },
+        { "without deposit amount", new GetReceiptsFilter { HasDepositAmount = false }, ["C3C", "B2B"] },
+        { "receipt state planned", new GetReceiptsFilter { States = [ReceiptPositionState.Planned] }, ["A1A"] },
+        { "receipt state payable", new GetReceiptsFilter { States = [ReceiptPositionState.Payable] }, ["B2B"] },
+        // A1A has a completed position, but its state is planned
+        { "receipt state completed", new GetReceiptsFilter { States = [ReceiptPositionState.Completed] }, [] },
+        { "several receipt states", new GetReceiptsFilter { States = [ReceiptPositionState.Payable, ReceiptPositionState.Planned] }, ["B2B", "A1A"] },
+        { "several position states", new GetReceiptsFilter { PositionStates = [ReceiptPositionState.Payable, ReceiptPositionState.Planned] }, ["B2B", "A1A"] },
+        { "empty position states", new GetReceiptsFilter { PositionStates = [] }, ["C3C", "B2B", "A1A"] },
+        { "receipt at from", new GetReceiptsFilter { ReceiptAtFrom = new DateOnly(2026, 5, 10) }, ["C3C", "B2B"] },
+        { "receipt at to", new GetReceiptsFilter { ReceiptAtTo = new DateOnly(2026, 5, 10) }, ["B2B", "A1A"] },
+        { "receipt at range", new GetReceiptsFilter { ReceiptAtFrom = new DateOnly(2026, 3, 1), ReceiptAtTo = new DateOnly(2026, 6, 1) }, ["B2B"] },
+        { "created at from", new GetReceiptsFilter { CreatedAtFrom = new DateTimeOffset(2026, 5, 10, 10, 0, 0, TimeSpan.Zero) }, ["C3C", "B2B"] },
+        // 12:00 at +02:00 is 10:00 UTC
+        { "created at to with offset", new GetReceiptsFilter { CreatedAtTo = new DateTimeOffset(2026, 5, 10, 12, 0, 0, TimeSpan.FromHours(2)) }, ["B2B", "A1A"] },
+        { "creator", new GetReceiptsFilter { CreatorId = "alice" }, ["C3C", "A1A"] },
+        { "description", new GetReceiptsFilter { Description = "sommerFEST" }, ["A1A"] },
+        { "description with wildcards", new GetReceiptsFilter { Description = "0%_" }, ["C3C"] },
+        { "wildcard matches literally", new GetReceiptsFilter { Description = "%" }, ["C3C"] },
+        { "position description", new GetReceiptsFilter { PositionDescription = "kasten" }, ["A1A"] },
+        { "receiver name", new GetReceiptsFilter { Receiver = "copy" }, ["B2B"] },
+        { "receiver iban with spaces", new GetReceiptsFilter { Receiver = "3704 0044" }, ["A1A"] },
+        { "search in description", new GetReceiptsFilter { Search = "druck" }, ["B2B"] },
+        { "search in position description", new GetReceiptsFilter { Search = "flyer" }, ["B2B"] },
+        { "search in receiver", new GetReceiptsFilter { Search = "müller" }, ["A1A"] },
+        { "search without match", new GetReceiptsFilter { Search = "nichts" }, [] },
+        { "blank search", new GetReceiptsFilter { Search = "  " }, ["C3C", "B2B", "A1A"] },
+        { "combined filters", new GetReceiptsFilter { CreatorId = "alice", PaymentType = PaymentType.Bank, Search = "getränke" }, ["A1A"] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Filters))]
+    public async Task GetAll_Filter_ReturnsMatchingReceipts(string name, GetReceiptsFilter filter, string[] expected)
+    {
+        // Act
+        var numbers = await GetNumbers(filter);
+
+        // Assert
+        Assert.True(expected.SequenceEqual(numbers), $"{name}: expected [{string.Join(", ", expected)}], got [{string.Join(", ", numbers)}]");
+    }
+
+    [Fact]
+    public async Task GetAll_BudgetPotFilter_ReturnsReceiptsOfBudgetPot()
+    {
+        // Act
+        var numbers = await GetNumbers(new GetReceiptsFilter { BudgetPotId = _otherBudgetPotId });
+
+        // Assert
+        Assert.Equal(["C3C"], numbers);
+    }
+
+    [Fact]
+    public async Task GetAll_Page_ReturnsPageAndTotalCount()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter(), new OffsetPagination(1, 1), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(["B2B"], result.Value!.Items.Select(x => x.Number));
+        Assert.Equal(3, result.Value.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetAll_FilteredPage_CountsOnlyMatchingReceipts()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter { CreatorId = "alice" },
+            new OffsetPagination(1), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(["C3C"], result.Value!.Items.Select(x => x.Number));
+        Assert.Equal(2, result.Value.TotalCount);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(101, 0)]
+    [InlineData(10, -1)]
+    public async Task GetAll_InvalidPagination_ReturnsError(int pageSize, int offset)
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter(), new OffsetPagination(pageSize, offset), CancellationToken.None);
+
+        // Assert
+        Assert.IsType<InvalidOffsetPaginationError>(result.Error);
+    }
+
+    [Fact]
+    public async Task GetAll_UndefinedPositionState_ReturnsInvalidInput()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter { PositionStates = [(ReceiptPositionState)42] },
+            AllItems, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("PositionStates", error.Field);
+    }
+
+    [Fact]
+    public async Task GetAll_UndefinedReceiptState_ReturnsInvalidInput()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter { States = [(ReceiptPositionState)42] },
+            AllItems, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("States", error.Field);
+    }
+
+    [Fact]
+    public async Task GetAll_UnknownFiscalYear_ReturnsNotFound()
+    {
+        // Act
+        var result = await MyTask.GetAll("fsr", "2030", new GetReceiptsFilter(), AllItems, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(new NotFoundError(nameof(FiscalYear), "fsr/2030"), result.Error);
+    }
+}

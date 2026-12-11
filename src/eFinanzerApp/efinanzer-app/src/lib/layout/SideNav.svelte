@@ -1,7 +1,14 @@
 <script lang="ts" module>
-	export const navItems = [
+	interface NavItem {
+		key: string;
+		label: string;
+		/** Page of the entry in the selected Haushaltsjahr, entries without one are not routed yet */
+		route?: '/haushalte/[accountingUnitKey]/[fiscalYearKey]/abrechnungen';
+	}
+
+	export const navItems: NavItem[] = [
 		{ key: 'uebersicht', label: 'Übersicht' },
-		{ key: 'abrechnungen', label: 'Abrechnungen' },
+		{ key: 'abrechnungen', label: 'Abrechnungen', route: '/haushalte/[accountingUnitKey]/[fiscalYearKey]/abrechnungen' },
 		{ key: 'haushaltsplan', label: 'Haushaltsplan' }
 	];
 </script>
