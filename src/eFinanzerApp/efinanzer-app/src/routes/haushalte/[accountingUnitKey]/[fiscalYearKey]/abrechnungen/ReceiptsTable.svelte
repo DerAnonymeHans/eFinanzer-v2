@@ -7,6 +7,7 @@
 	import { type CalendarDate, parseDate } from '@internationalized/date';
 	import type { DateRange } from 'bits-ui';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { amountColor } from '#lib/components/amount-color.js';
 
 	/** The API allows at most 100 */
 	const PAGE_SIZES = [25, 50, 100];
@@ -40,10 +41,10 @@
 		amount: 'Betrag',
 		depositAmount: 'Pfand',
 		state: 'Status',
-		runningBankAmount: 'Konto',
-		runningCashAmount: 'Kasse',
+		runningBankAmount: 'Kontostand',
+		runningCashAmount: 'Kassenstand',
 		runningDepositAmount: 'Pfandbestand',
-		runningTotalAmount: 'Saldo'
+		runningTotalAmount: 'Gesamtstand'
 	};
 
 	const rightAligned: ReceiptColumn[] = [
@@ -130,14 +131,6 @@
 		set('status', orderedParams(stateParams, filters.states));
 		set('art', orderedParams(paymentTypeParams, filters.paymentTypes));
 		set('topf', filters.budgetPot);
-	}
-
-	/** Positive amounts add to the capital, negative ones take from it */
-	function amountColor(amount: number | string): string | undefined {
-		const value = Number(amount);
-		if (value > 0) return 'text-emerald-600 dark:text-emerald-400';
-		if (value < 0) return 'text-destructive';
-		return undefined;
 	}
 
 	/** Columns with short values of a known length are narrow, the title gets the remaining space */

@@ -149,14 +149,15 @@
 			{#each suggestions as suggestion (describe(suggestion))}
 				<button
 					type="button"
-					class="inline-flex max-w-[240px] items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+					class="inline-flex max-w-[240px] items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-sm whitespace-nowrap transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 					title={describe(suggestion)}
 					aria-label={`Empfänger ${suggestion.name} übernehmen`}
 					onclick={() => select(suggestion)}
 				>
-					<span class="truncate">{suggestion.name}</span>
+					<!-- Always one line: only the name shrinks and is cut off, the end of the IBAN stays whole -->
+					<span class="min-w-0 truncate">{suggestion.name}</span>
 					{#if showIban && suggestion.iban}
-						<span class="font-mono text-xs text-muted-foreground">…{suggestion.iban.slice(-4)}</span>
+						<span class="shrink-0 font-mono text-xs text-muted-foreground">…{suggestion.iban.slice(-4)}</span>
 					{/if}
 				</button>
 			{/each}

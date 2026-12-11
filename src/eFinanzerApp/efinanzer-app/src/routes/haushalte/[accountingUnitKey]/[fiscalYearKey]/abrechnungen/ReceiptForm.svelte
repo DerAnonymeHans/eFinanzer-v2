@@ -80,6 +80,7 @@
 	import apiClient from '#lib/api/client.js';
 	import { isApiError } from '#lib/api/errors.js';
 	import { formatAmountInput, formatMoney, parseAmount } from '#lib/texts/money.js';
+	import { amountColor } from '#lib/components/amount-color.js';
 	import { formatIban, isValidIban, normalizeIban } from '#lib/texts/iban.js';
 	import { paymentTypeLabels, positionStateLabels, receiptTypeLabels } from '#lib/texts/receipts.js';
 	import { cn } from '#lib/type-utils.js';
@@ -449,8 +450,24 @@
 					<Table.Header>
 						<Table.Row>
 							<Table.Head class="min-w-[200px] pl-3">Beschreibung</Table.Head>
-							<Table.Head class="w-[120px] text-right">Betrag</Table.Head>
-							<Table.Head class="w-[120px] text-right">Pfand</Table.Head>
+							<Table.Head class="w-[120px]">
+								<!-- Right-aligned like the amounts, a flex row needs justify-end for that -->
+								<div class="flex items-center justify-end gap-1">
+									<HelpHint label="Betrag">
+										<p><b>negativ</b> - Auszahlung/Ausgabe</p>
+										<p><b>positiv</b> - Einzahlung/Einnahme</p>
+									</HelpHint>
+									Betrag
+								</div>
+							</Table.Head>
+							<Table.Head class="w-[120px]">
+								<div class="flex items-center justify-end gap-1">
+									<HelpHint label="Pfand">
+										<p><b>negativ</b> - Pfandbestand wird kleiner -> Pfandrückgabe</p>
+										<p><b>positiv</b> - Pfandbestand wird größer -> Pfand wurde gekauft</p>
+									</HelpHint>
+									Pfand
+								</div></Table.Head>
 							<Table.Head class="w-[130px]">
 								<div class="flex items-center gap-1">
 									Status
@@ -483,7 +500,7 @@
 								<Table.Cell>
 									<Input
 										bind:value={row.amount}
-										class={cn(cellInputClass, 'text-right tabular-nums')}
+										class={cn(cellInputClass, 'text-right tabular-nums', amountColor(parseAmount(row.amount)))}
 										inputmode="decimal"
 										placeholder="0,00"
 										aria-label={`Betrag der Position ${index + 1}`}
@@ -494,7 +511,7 @@
 								<Table.Cell>
 									<Input
 										bind:value={row.depositAmount}
-										class={cn(cellInputClass, 'text-right tabular-nums')}
+										class={cn(cellInputClass, 'text-right tabular-nums', amountColor(parseAmount(row.depositAmount)))}
 										inputmode="decimal"
 										placeholder="0,00"
 										aria-label={`Pfand der Position ${index + 1}`}
@@ -532,8 +549,12 @@
 					<Table.Footer>
 						<Table.Row>
 							<Table.Cell class="pl-3 font-semibold">Summe</Table.Cell>
-							<Table.Cell class="text-right font-semibold tabular-nums">{formatMoney(totalAmount)}</Table.Cell>
-							<Table.Cell class="text-right font-semibold tabular-nums">{formatMoney(totalDepositAmount)}</Table.Cell>
+							<Table.Cell class={cn('text-right font-semibold tabular-nums', amountColor(totalAmount))}>
+								{formatMoney(totalAmount)}
+							</Table.Cell>
+							<Table.Cell class={cn('text-right font-semibold tabular-nums', amountColor(totalDepositAmount))}>
+								{formatMoney(totalDepositAmount)}
+							</Table.Cell>
 							<Table.Cell>
 								<!-- Shows the earliest state of the positions, choosing one sets it for all of them -->
 								<Select.Root

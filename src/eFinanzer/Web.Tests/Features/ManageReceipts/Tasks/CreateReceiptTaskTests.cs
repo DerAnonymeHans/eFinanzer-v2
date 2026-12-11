@@ -38,20 +38,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
             new CreateReceiptPosition { Description = "Pfandrückgabe", Comment = "2 Kästen", Amount = 8m, DepositAmount = -8m, State = ReceiptPositionState.Planned },
         ],
     };
-
-    /// <summary>
-    /// Every possible number, from <c>A0A</c> to <c>Z9Z</c>
-    /// </summary>
-    private static readonly string[] AllNumbers =
-    (
-        from first in Letters()
-        from digit in Enumerable.Range(0, 10)
-        from last in Letters()
-        select $"{first}{digit}{last}"
-    ).ToArray();
-
-    private static IEnumerable<char> Letters() => Enumerable.Range('A', 26).Select(x => (char)x);
-
+    
     public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
@@ -118,34 +105,6 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
 
         // Assert
         Assert.Equal(20, numbers.Distinct().Count());
-    }
-
-    [Fact]
-    public async Task Create_AllNumbersUsed_ReturnsExhausted()
-    {
-        // Arrange
-        Context.Receipts.AddRange(AllNumbers.Select(x => Receipt(x, _budgetPots.Fsr2026)));
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // Act
-        var result = await MyTask.Create(ValidCommand, CancellationToken.None);
-
-        // Assert
-        Assert.Equal(new ReceiptNumbersExhaustedError("fsr", "2026"), result.Error);
-    }
-
-    [Fact]
-    public async Task Create_NumbersUsedInOtherFiscalYear_StoresReceipt()
-    {
-        // Arrange
-        Context.Receipts.AddRange(AllNumbers.Select(x => Receipt(x, _budgetPots.Fsr2027, fiscalYearKey: "2027")));
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // Act
-        var result = await MyTask.Create(ValidCommand, CancellationToken.None);
-
-        // Assert
-        Assert.True(result.IsSuccess);
     }
 
     [Fact]

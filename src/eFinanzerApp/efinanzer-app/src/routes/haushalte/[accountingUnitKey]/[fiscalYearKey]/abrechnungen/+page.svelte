@@ -64,6 +64,7 @@
 				'depositAmount',
 				'runningBankAmount',
 				'runningCashAmount',
+				'runningTotalAmount',
 				'runningDepositAmount'
 			],
 			// Only money that has actually flown: completed receipts, and completed positions for the balances
