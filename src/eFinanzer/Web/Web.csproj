@@ -31,6 +31,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Folder Include="Features\GetFiscalYearOverview\" />
         <Folder Include="Features\GetUsers\"/>
         <Folder Include="Features\ManageAdministrationRoles\Tasks\GetAdministrationUsers\Errors\"/>
         <Folder Include="Features\ManageFiscalYears\Endpoints\"/>

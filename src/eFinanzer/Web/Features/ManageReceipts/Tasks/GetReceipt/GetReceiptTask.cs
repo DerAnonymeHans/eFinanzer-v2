@@ -1,0 +1,51 @@
+using eFinanzer.Common.Database;
+using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Results.Errors;
+using eFinanzer.Features.ManageReceipts.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.GetReceipt.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace eFinanzer.Features.ManageReceipts.Tasks.GetReceipt;
+
+public interface IGetReceiptTask
+{
+    Task<Result<GetReceiptDto>> Get(string accountingUnitKey, string fiscalYearKey, string number, CancellationToken ct);
+}
+
+public class GetReceiptTask(
+    EFinanzerDbContext context
+    ) : IGetReceiptTask
+{
+    public async Task<Result<GetReceiptDto>> Get(string accountingUnitKey, string fiscalYearKey, string number, CancellationToken ct)
+    {
+        number = ReceiptValidation.NormalizeNumber(number);
+        var receipt = await context.Receipts
+            .Include(x => x.Positions)
+            .FirstOrDefaultAsync(x => x.AccountingUnitKey == accountingUnitKey &&
+                                      x.FiscalYearKey == fiscalYearKey &&
+                                      x.Number == number, ct);
+        if (receipt is null)
+            return new NotFoundError(nameof(Receipt), $"{accountingUnitKey}/{fiscalYearKey}/{number}");
+
+        return new GetReceiptDto
+        {
+            Number = receipt.Number,
+            AccountingUnitKey = receipt.AccountingUnitKey,
+            FiscalYearKey = receipt.FiscalYearKey,
+            ReceiptAt = receipt.ReceiptAt,
+            CreatedAt = receipt.CreatedAt,
+            UpdatedAt = receipt.UpdatedAt,
+            CreatorId = receipt.CreatorId,
+            Description = receipt.Description,
+            PaymentType = receipt.PaymentType,
+            Type = receipt.Type,
+            Receiver = ReceiptReceiverDto.FromEntity(receipt.Receiver),
+            BudgetPotId = receipt.BudgetPotId,
+            Positions = receipt.Positions!
+                .OrderBy(x => x.CreatedAt)
+                .ThenBy(x => x.Id)
+                .Select(ReceiptPositionDto.FromEntity)
+                .ToArray(),
+        };
+    }
+}

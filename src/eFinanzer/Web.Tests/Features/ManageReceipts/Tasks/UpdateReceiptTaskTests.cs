@@ -1,0 +1,216 @@
+using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
+using eFinanzer.Common.Results.Errors;
+using eFinanzer.Features.ManageReceipts.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt;
+using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
+using eFinanzer.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
+
+namespace eFinanzer.Tests.Features.ManageReceipts.Tasks;
+
+public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(database)
+{
+    private static readonly DateTimeOffset Created = new(2026, 3, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private BudgetPots _budgetPots = null!;
+    private Receipt _receipt = null!;
+
+    private UpdateReceiptTask MyTask => new(
+        Database.CreateContext(),
+        new FixedTimeProvider(),
+        NullLogger<UpdateReceiptTask>.Instance);
+
+    private UpdateReceiptCommand ValidCommand => new()
+    {
+        AccountingUnitKey = "fsr",
+        FiscalYearKey = "2026",
+        Number = "A1B",
+        ReceiptAt = new DateOnly(2026, 8, 1),
+        Description = "Neue Beschreibung",
+        PaymentType = PaymentType.Cash,
+        Type = ReceiptType.Carryover,
+        Receiver = new ReceiptReceiverDto { Name = "Müller", Addressline1 = "Straße 1" },
+        BudgetPotId = _budgetPots.Fsr2026,
+        Positions = _receipt.Positions!
+            .Select(x => new UpdateReceiptPosition
+            {
+                Id = x.Id,
+                Description = x.Description,
+                Amount = x.Amount,
+                DepositAmount = x.DepositAmount,
+                State = x.State,
+            })
+            .ToArray(),
+    };
+
+    public override async ValueTask InitializeAsync()
+    {
+        await base.InitializeAsync();
+        _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
+        _receipt = Receipt("A1B", _budgetPots.Fsr2026, positions: [Position("Bier"), Position("Brot")]);
+        Context.Receipts.Add(_receipt);
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<Receipt> LoadReceipt(string number = "A1B")
+        => await Context.Receipts.Include(x => x.Positions).SingleAsync(x => x.Number == number, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task Update_ValidCommand_UpdatesFieldsAndKeepsCreation()
+    {
+        // Act
+        var result = await MyTask.Update(ValidCommand, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var stored = await LoadReceipt();
+        Assert.Equal(new DateOnly(2026, 8, 1), stored.ReceiptAt);
+        Assert.Equal("Neue Beschreibung", stored.Description);
+        Assert.Equal(PaymentType.Cash, stored.PaymentType);
+        Assert.Equal(ReceiptType.Carryover, stored.Type);
+        Assert.Equal(new ReceiptReceiver { Name = "Müller", Addressline1 = "Straße 1" }, stored.Receiver);
+        Assert.Equal(FixedTimeProvider.DefaultNow, stored.UpdatedAt);
+        Assert.Equal(Created, stored.CreatedAt);
+        Assert.Equal("alice", stored.CreatorId);
+    }
+
+    [Fact]
+    public async Task Update_Positions_UpdatesAddsAndDeletes()
+    {
+        // Arrange
+        var bier = _receipt.Positions!.Single(x => x.Description == "Bier");
+        var command = ValidCommand with
+        {
+            Positions =
+            [
+                new UpdateReceiptPosition { Id = bier.Id, Description = "Bier", Amount = -20m, State = ReceiptPositionState.Payable },
+                new UpdateReceiptPosition { Description = "Chips", Amount = -3.5m, State = ReceiptPositionState.Planned },
+            ],
+        };
+
+        // Act
+        var result = await MyTask.Update(command, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var positions = (await LoadReceipt()).Positions!.OrderBy(x => x.Id).ToList();
+        Assert.Equal(["Bier", "Chips"], positions.Select(x => x.Description));
+        Assert.Equal(bier.Id, positions[0].Id);
+        Assert.Equal(-20m, positions[0].Amount);
+        Assert.Equal(ReceiptPositionState.Payable, positions[0].State);
+        Assert.Equal(Created, positions[0].CreatedAt);
+        Assert.Equal(FixedTimeProvider.DefaultNow, positions[0].UpdatedAt);
+        Assert.Equal(-3.5m, positions[1].Amount);
+        Assert.Equal(FixedTimeProvider.DefaultNow, positions[1].CreatedAt);
+    }
+
+    [Fact]
+    public async Task Update_UnchangedPosition_KeepsItsTimestamp()
+    {
+        // Act
+        var result = await MyTask.Update(ValidCommand, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.All((await LoadReceipt()).Positions!, x => Assert.Equal(Created, x.UpdatedAt));
+    }
+
+    [Fact]
+    public async Task Update_LowerCaseNumber_UpdatesReceipt()
+    {
+        // Act
+        var result = await MyTask.Update(ValidCommand with { Number = "a1b" }, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Neue Beschreibung", (await LoadReceipt()).Description);
+    }
+
+    [Fact]
+    public async Task Update_UnknownReceipt_ReturnsNotFound()
+    {
+        // Act
+        var result = await MyTask.Update(ValidCommand with { Number = "Z9Z" }, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(new NotFoundError(nameof(Receipt), "fsr/2026/Z9Z"), result.Error);
+    }
+
+    [Fact]
+    public async Task Update_SameNumberInOtherFiscalYear_OnlyUpdatesGivenReceipt()
+    {
+        // Arrange
+        Context.Receipts.Add(Receipt("A1B", _budgetPots.Fsr2027, fiscalYearKey: "2027"));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Update(ValidCommand, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var other = await Context.Receipts.SingleAsync(x => x.FiscalYearKey == "2027", TestContext.Current.CancellationToken);
+        Assert.Null(other.Description);
+    }
+
+    [Fact]
+    public async Task Update_PositionOfOtherReceipt_ReturnsNotFoundAndKeepsReceipt()
+    {
+        // Arrange
+        var other = Receipt("C2D", _budgetPots.Fsr2026, positions: [Position("Fremd")]);
+        Context.Receipts.Add(other);
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var otherPositionId = other.Positions!.Single().Id;
+        var command = ValidCommand with
+        {
+            Positions = [new UpdateReceiptPosition { Id = otherPositionId, Description = "Fremd", Amount = 1m, State = ReceiptPositionState.Planned }],
+        };
+
+        // Act
+        var result = await MyTask.Update(command, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(new NotFoundError(nameof(ReceiptPosition), otherPositionId.ToString()), result.Error);
+        Assert.Equal(2, (await LoadReceipt()).Positions!.Count);
+        Assert.Single((await LoadReceipt("C2D")).Positions!);
+    }
+
+    [Fact]
+    public async Task Update_DuplicatePositionIds_ReturnsInvalidInput()
+    {
+        // Arrange
+        var command = ValidCommand with { Positions = [ValidCommand.Positions[0], ValidCommand.Positions[0]] };
+
+        // Act
+        var result = await MyTask.Update(command, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("Positions", error.Field);
+    }
+
+    [Fact]
+    public async Task Update_BudgetPotOfOtherFiscalYear_ReturnsInvalidInput()
+    {
+        // Act
+        var result = await MyTask.Update(ValidCommand with { BudgetPotId = _budgetPots.Fsr2027 }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("BudgetPotId", error.Field);
+    }
+
+    [Fact]
+    public async Task Update_ReceiptAtOutsideFiscalYear_ReturnsInvalidInput()
+    {
+        // Act
+        var result = await MyTask.Update(ValidCommand with { ReceiptAt = new DateOnly(2027, 1, 1) }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("ReceiptAt", error.Field);
+        Assert.Equal(new DateOnly(2026, 3, 1), (await LoadReceipt()).ReceiptAt);
+    }
+}

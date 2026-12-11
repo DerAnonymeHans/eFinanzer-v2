@@ -2,6 +2,7 @@ using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageFiscalYears.Tasks.GetFiscalYears;
 using eFinanzer.Tests.Infrastructure;
+using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 
 namespace eFinanzer.Tests.Features.ManageFiscalYears.Tasks;
 
@@ -48,9 +49,10 @@ public class GetFiscalYearsTaskTests(DatabaseFixture database) : DatabaseTest(da
             new AccountingUnit { Key = "stura" },
             CreateFiscalYear("fsr", "2026", 2026),
             CreateFiscalYear("stura", "2026", 2026),
-            new Receipt { AccountingUnitKey = "fsr", FiscalYearKey = "2026" },
-            new Receipt { AccountingUnitKey = "fsr", FiscalYearKey = "2026" },
-            new Receipt { AccountingUnitKey = "stura", FiscalYearKey = "2026" });
+            // The budget pots belong to the other unit, so fsr/2026 has no budgets
+            ReceiptWithBudgetPot("fsr", "2026", "A1A", budgetFiscalYear: ("stura", "2026")),
+            ReceiptWithBudgetPot("fsr", "2026", "B2B", budgetFiscalYear: ("stura", "2026")),
+            ReceiptWithBudgetPot("stura", "2026"));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act

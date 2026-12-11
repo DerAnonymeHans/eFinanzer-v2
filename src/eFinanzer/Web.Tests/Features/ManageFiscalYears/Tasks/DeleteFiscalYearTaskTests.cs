@@ -3,6 +3,7 @@ using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageFiscalYears.Tasks.DeleteFiscalYear;
 using eFinanzer.Features.ManageFiscalYears.Tasks.DeleteFiscalYear.Errors;
 using eFinanzer.Tests.Infrastructure;
+using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -64,7 +65,8 @@ public class DeleteFiscalYearTaskTests(DatabaseFixture database) : DatabaseTest(
     public async Task Delete_FiscalYearWithReceipts_ReturnsConflictAndKeepsFiscalYear()
     {
         // Arrange
-        Context.Receipts.Add(new Receipt { AccountingUnitKey = "fsr", FiscalYearKey = "2026" });
+        // The budget pot belongs to another fiscal year, so only the receipt keeps this one
+        Context.Receipts.Add(ReceiptWithBudgetPot("fsr", "2026", budgetFiscalYear: ("fsr", "2027")));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
@@ -110,7 +112,7 @@ public class DeleteFiscalYearTaskTests(DatabaseFixture database) : DatabaseTest(
     public async Task Delete_OtherUnitHasReceiptsForSameKey_DeletesFiscalYear()
     {
         // Arrange
-        Context.Receipts.Add(new Receipt { AccountingUnitKey = "stura", FiscalYearKey = "2026" });
+        Context.Receipts.Add(ReceiptWithBudgetPot("stura", "2026"));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
