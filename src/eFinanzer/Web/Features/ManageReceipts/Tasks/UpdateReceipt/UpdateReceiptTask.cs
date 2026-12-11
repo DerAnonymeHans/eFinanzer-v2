@@ -23,6 +23,7 @@ public class UpdateReceiptTask(
         [
             ReceiptValidation.ValidateDescription(command.Description),
             ReceiptValidation.ValidatePaymentType(command.PaymentType),
+            ReceiptValidation.ValidateType(command.Type),
             ReceiptValidation.ValidateReceiver(command.Receiver),
             ReceiptValidation.ValidatePositionCount(command.Positions?.Length),
             .. command.Positions?.Select((x, i) => ReceiptValidation.ValidatePosition(i, x.Description, x.Comment,
@@ -62,6 +63,7 @@ public class UpdateReceiptTask(
         receipt.ReceiptAt = command.ReceiptAt;
         receipt.Description = command.Description;
         receipt.PaymentType = command.PaymentType;
+        receipt.Type = command.Type;
         receipt.Receiver = command.Receiver?.ToEntity();
         receipt.BudgetPotId = command.BudgetPotId;
         context.Entry(receipt).Property(x => x.UpdatedAt).CurrentValue = now;

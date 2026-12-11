@@ -57,10 +57,6 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<!--
-	Not modal: the list stays usable next to the panel, so other receipts can be opened directly.
-	Half of the screen on large screens, from the bottom on phones.
--->
 {#if open}
 	<div
 		class={cn(
@@ -96,7 +92,6 @@
 			<h2 id={TITLE_ID} class="sr-only">Abrechnung {number}</h2>
 			<PageSpinner />
 		{:else}
-			<!-- Starts with the values of the loaded receipt, e.g. again after saving -->
 			{#key receipt}
 				<ReceiptForm {accountingUnitKey} {fiscalYearKey} {receipt} {onSaved} onCancel={() => (open = false)} />
 			{/key}

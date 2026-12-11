@@ -15,8 +15,8 @@ using eFinanzer.Common.Models;
 namespace eFinanzer.Migrations
 {
     [DbContext(typeof(EFinanzerDbContext))]
-    [Migration("20261210131843_AddedReceiptPositionsNavigation")]
-    partial class AddedReceiptPositionsNavigation
+    [Migration("20261211083723_AddedReceipts")]
+    partial class AddedReceipts
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -178,6 +178,9 @@ namespace eFinanzer.Migrations
 
                     b.Property<DateOnly>("ReceiptAt")
                         .HasColumnType("date");
+
+                    b.Property<ReceiptType>("Type")
+                        .HasColumnType("receipt_type");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

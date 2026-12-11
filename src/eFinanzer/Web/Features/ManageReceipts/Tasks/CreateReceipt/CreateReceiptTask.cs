@@ -35,6 +35,7 @@ public class CreateReceiptTask(
         [
             ReceiptValidation.ValidateDescription(command.Description),
             ReceiptValidation.ValidatePaymentType(command.PaymentType),
+            ReceiptValidation.ValidateType(command.Type),
             ReceiptValidation.ValidateReceiver(command.Receiver),
             ReceiptValidation.ValidatePositionCount(command.Positions?.Length),
             .. command.Positions?.Select((x, i) => ReceiptValidation.ValidatePosition(i, x.Description, x.Comment,
@@ -118,6 +119,7 @@ public class CreateReceiptTask(
             ReceiptAt = command.ReceiptAt,
             Description = command.Description,
             PaymentType = command.PaymentType,
+            Type = command.Type,
             Receiver = command.Receiver?.ToEntity(),
             BudgetPotId = command.BudgetPotId,
             Positions = command.Positions

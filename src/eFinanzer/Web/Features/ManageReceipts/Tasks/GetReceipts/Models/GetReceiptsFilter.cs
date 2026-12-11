@@ -15,6 +15,17 @@ public record GetReceiptsFilter
     public ReceiptPositionState[]? PositionStates { get; init; }
 
     /// <summary>
+    /// Receipts in one of the states. The state of a receipt is the earliest state of its positions,
+    /// receipts without positions have none.
+    /// </summary>
+    public ReceiptPositionState[]? States { get; init; }
+
+    /// <summary>
+    /// Not a filter: only positions in these states count for the running totals, all states if not given
+    /// </summary>
+    public ReceiptPositionState[]? RunningTotalStates { get; init; }
+
+    /// <summary>
     /// Inclusive
     /// </summary>
     public DateOnly? ReceiptAtFrom { get; init; }
@@ -35,6 +46,11 @@ public record GetReceiptsFilter
     public DateTimeOffset? CreatedAtTo { get; init; }
 
     public int? BudgetPotId { get; init; }
+
+    /// <summary>
+    /// True: receipts with a deposit amount in at least one position, false: receipts without any
+    /// </summary>
+    public bool? HasDepositAmount { get; init; }
 
     /// <summary>
     /// Exact username of the creator

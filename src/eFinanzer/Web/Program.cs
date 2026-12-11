@@ -7,6 +7,7 @@ using eFinanzer.Common.Integrations.Keycloak;
 using eFinanzer.Common.Results;
 using eFinanzer.Common.Tasks.GetRoleChanges;
 using eFinanzer.Common.Tasks.HandleFileStorage;
+using eFinanzer.Features.GetFiscalYearOverview;
 using eFinanzer.Features.GetUserAccess;
 using eFinanzer.Features.GetUsers;
 using eFinanzer.Features.ManageAccountingUnits;
@@ -40,6 +41,7 @@ builder.Services.AddManageReceipts();
 builder.Services.AddManageRoleChangeRequests();
 builder.Services.AddGetUsers();
 builder.Services.AddGetUserAccess();
+builder.Services.AddGetFiscalYearOverview();
 builder.Services.AddEndpoints(typeof(Program).Assembly);
 builder.Services.ConfigureHttpJsonOptions(options =>
     // Enums are only accepted by name, so a number cannot smuggle in an undefined value

@@ -34,6 +34,8 @@ public record Receipt
     
     public PaymentType PaymentType { get; set; }
 
+    public ReceiptType Type { get; set; } = ReceiptType.Standard;
+
     public ReceiptReceiver? Receiver { get; set; }
 
     public required int BudgetPotId { get; set; }

@@ -29,6 +29,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         ReceiptAt = new DateOnly(2026, 7, 20),
         Description = "Sommerfest",
         PaymentType = PaymentType.Cash,
+        Type = ReceiptType.BudgetInstallment,
         Receiver = new ReceiptReceiverDto { Name = "Getränke Müller", Iban = "DE89 3704 0044 0532 0130 00" },
         BudgetPotId = _budgetPots.Fsr2026,
         Positions =
@@ -77,6 +78,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal(new DateOnly(2026, 7, 20), stored.ReceiptAt);
         Assert.Equal("Sommerfest", stored.Description);
         Assert.Equal(PaymentType.Cash, stored.PaymentType);
+        Assert.Equal(ReceiptType.BudgetInstallment, stored.Type);
         Assert.Equal(_budgetPots.Fsr2026, stored.BudgetPotId);
         // The IBAN is stored without spaces
         Assert.Equal(new ReceiptReceiver { Name = "Getränke Müller", Iban = "DE89370400440532013000" }, stored.Receiver);
@@ -213,6 +215,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
     {
         { "Description", x => x with { Description = new string('a', 501) } },
         { "PaymentType", x => x with { PaymentType = (PaymentType)42 } },
+        { "Type", x => x with { Type = (ReceiptType)42 } },
         { "Receiver.Name", x => x with { Receiver = new ReceiptReceiverDto { Name = " " } } },
         { "Receiver.Iban", x => x with { Receiver = new ReceiptReceiverDto { Name = "Müller", Iban = "DE89 3704 0044 0532 0130 01" } } },
         { "Positions", x => x with { Positions = null! } },

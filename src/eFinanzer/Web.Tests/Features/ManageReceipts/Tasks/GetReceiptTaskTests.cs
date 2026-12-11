@@ -22,6 +22,7 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
             Receipt("A1B", _budgetPots.Fsr2026, positions: [Position("Bier", -15m), Position("Pfand", 4m, ReceiptPositionState.Planned)]) with
             {
                 Description = "Sommerfest",
+                Type = ReceiptType.Carryover,
                 Receiver = new ReceiptReceiver { Name = "Müller", Iban = "DE89370400440532013000" },
             },
             Receipt("A1B", _budgetPots.Fsr2027, fiscalYearKey: "2027") with { Description = "Anderes Jahr" });
@@ -39,6 +40,7 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
         var receipt = result.Value;
         Assert.Equal("A1B", receipt.Number);
         Assert.Equal("Sommerfest", receipt.Description);
+        Assert.Equal(ReceiptType.Carryover, receipt.Type);
         Assert.Equal("alice", receipt.CreatorId);
         Assert.Equal(_budgetPots.Fsr2026, receipt.BudgetPotId);
         Assert.Equal(new ReceiptReceiverDto { Name = "Müller", Iban = "DE89370400440532013000" }, receipt.Receiver);

@@ -59,6 +59,14 @@ public static partial class ReceiptValidation
         return Result.Ok();
     }
 
+    public static Result ValidateType(ReceiptType type)
+    {
+        if (!Enum.IsDefined(type))
+            return new InvalidInputError("Type", $"Receipt type '{type}' does not exist");
+
+        return Result.Ok();
+    }
+
     public static Result ValidateReceiver(ReceiptReceiverDto? receiver)
     {
         if (receiver is null)

@@ -38,6 +38,7 @@ public class GetReceiptTask(
             CreatorId = receipt.CreatorId,
             Description = receipt.Description,
             PaymentType = receipt.PaymentType,
+            Type = receipt.Type,
             Receiver = ReceiptReceiverDto.FromEntity(receipt.Receiver),
             BudgetPotId = receipt.BudgetPotId,
             Positions = receipt.Positions!

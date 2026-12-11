@@ -1,17 +1,32 @@
 ﻿using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using eFinanzer.Common.Models;
 
 #nullable disable
 
 namespace eFinanzer.Migrations
 {
     /// <inheritdoc />
-    public partial class AddedReiceiptTables : Migration
+    public partial class AddedReceipts : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // Npgsql can't remove enum labels, so the renamed labels are migrated with raw SQL. The old annotation
+            // already has the new labels, so Npgsql only creates the receipt_type enum.
+            migrationBuilder.Sql("ALTER TYPE receipt_position_state RENAME VALUE 'spent' TO 'payable';");
+            migrationBuilder.Sql("ALTER TYPE receipt_position_state RENAME VALUE 'disbursed' TO 'completed';");
+
+            migrationBuilder.AlterDatabase()
+                .Annotation("Npgsql:Enum:payment_type", "bank,cash")
+                .Annotation("Npgsql:Enum:receipt_position_state", "completed,payable,planned")
+                .Annotation("Npgsql:Enum:receipt_type", "budget_installment,carryover,standard")
+                .Annotation("Npgsql:Enum:role_change_request_resolution", "approved,dismissed")
+                .OldAnnotation("Npgsql:Enum:payment_type", "bank,cash")
+                .OldAnnotation("Npgsql:Enum:receipt_position_state", "completed,payable,planned")
+                .OldAnnotation("Npgsql:Enum:role_change_request_resolution", "approved,dismissed");
+
             migrationBuilder.AddColumn<int>(
                 name: "BudgetPotId",
                 table: "Receipts",
@@ -19,8 +34,15 @@ namespace eFinanzer.Migrations
                 nullable: false,
                 defaultValue: 0);
 
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "CreatedAt",
+                table: "Receipts",
+                type: "timestamp with time zone",
+                nullable: false,
+                defaultValue: new DateTimeOffset(new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)));
+
             migrationBuilder.AddColumn<string>(
-                name: "CreatorEmail",
+                name: "CreatorId",
                 table: "Receipts",
                 type: "text",
                 nullable: false,
@@ -30,21 +52,42 @@ namespace eFinanzer.Migrations
                 name: "Description",
                 table: "Receipts",
                 type: "text",
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "Number",
+                table: "Receipts",
+                type: "character varying(3)",
+                maxLength: 3,
                 nullable: false,
                 defaultValue: "");
 
-            migrationBuilder.AddColumn<DateOnly>(
-                name: "ReceiptCreated",
+            migrationBuilder.AddColumn<PaymentType>(
+                name: "PaymentType",
                 table: "Receipts",
-                type: "date",
+                type: "payment_type",
                 nullable: false,
-                defaultValue: new DateOnly(1, 1, 1));
+                defaultValue: PaymentType.Bank);
 
             migrationBuilder.AddColumn<string>(
                 name: "Receiver",
                 table: "Receipts",
                 type: "jsonb",
                 nullable: true);
+
+            migrationBuilder.AddColumn<ReceiptType>(
+                name: "Type",
+                table: "Receipts",
+                type: "receipt_type",
+                nullable: false,
+                defaultValue: ReceiptType.Standard);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "UpdatedAt",
+                table: "Receipts",
+                type: "timestamp with time zone",
+                nullable: false,
+                defaultValue: new DateTimeOffset(new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)));
 
             migrationBuilder.CreateTable(
                 name: "BudgetGroups",
@@ -72,9 +115,13 @@ namespace eFinanzer.Migrations
                     Id = table.Column<int>(type: "integer", nullable: false)
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     ReceiptId = table.Column<int>(type: "integer", nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Amount = table.Column<decimal>(type: "numeric", nullable: false),
                     DepositAmount = table.Column<decimal>(type: "numeric", nullable: false),
-                    Description = table.Column<string>(type: "text", nullable: false)
+                    Description = table.Column<string>(type: "text", nullable: false),
+                    Comment = table.Column<string>(type: "text", nullable: true),
+                    State = table.Column<ReceiptPositionState>(type: "receipt_position_state", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -111,6 +158,12 @@ namespace eFinanzer.Migrations
                 name: "IX_Receipts_BudgetPotId",
                 table: "Receipts",
                 column: "BudgetPotId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Receipts_Number_AccountingUnitKey_FiscalYearKey",
+                table: "Receipts",
+                columns: new[] { "Number", "AccountingUnitKey", "FiscalYearKey" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_BudgetGroups_BudgetId",
@@ -156,12 +209,20 @@ namespace eFinanzer.Migrations
                 name: "IX_Receipts_BudgetPotId",
                 table: "Receipts");
 
+            migrationBuilder.DropIndex(
+                name: "IX_Receipts_Number_AccountingUnitKey_FiscalYearKey",
+                table: "Receipts");
+
             migrationBuilder.DropColumn(
                 name: "BudgetPotId",
                 table: "Receipts");
 
             migrationBuilder.DropColumn(
-                name: "CreatorEmail",
+                name: "CreatedAt",
+                table: "Receipts");
+
+            migrationBuilder.DropColumn(
+                name: "CreatorId",
                 table: "Receipts");
 
             migrationBuilder.DropColumn(
@@ -169,12 +230,37 @@ namespace eFinanzer.Migrations
                 table: "Receipts");
 
             migrationBuilder.DropColumn(
-                name: "ReceiptCreated",
+                name: "Number",
+                table: "Receipts");
+
+            migrationBuilder.DropColumn(
+                name: "PaymentType",
                 table: "Receipts");
 
             migrationBuilder.DropColumn(
                 name: "Receiver",
                 table: "Receipts");
+
+            migrationBuilder.DropColumn(
+                name: "Type",
+                table: "Receipts");
+
+            migrationBuilder.DropColumn(
+                name: "UpdatedAt",
+                table: "Receipts");
+
+            // Like in Up: Npgsql only drops the receipt_type enum, the labels are renamed back with raw SQL
+            migrationBuilder.AlterDatabase()
+                .Annotation("Npgsql:Enum:payment_type", "bank,cash")
+                .Annotation("Npgsql:Enum:receipt_position_state", "completed,payable,planned")
+                .Annotation("Npgsql:Enum:role_change_request_resolution", "approved,dismissed")
+                .OldAnnotation("Npgsql:Enum:payment_type", "bank,cash")
+                .OldAnnotation("Npgsql:Enum:receipt_position_state", "completed,payable,planned")
+                .OldAnnotation("Npgsql:Enum:receipt_type", "budget_installment,carryover,standard")
+                .OldAnnotation("Npgsql:Enum:role_change_request_resolution", "approved,dismissed");
+
+            migrationBuilder.Sql("ALTER TYPE receipt_position_state RENAME VALUE 'payable' TO 'spent';");
+            migrationBuilder.Sql("ALTER TYPE receipt_position_state RENAME VALUE 'completed' TO 'disbursed';");
         }
     }
 }

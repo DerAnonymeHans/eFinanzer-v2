@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { PaymentType, Receipt, ReceiptPositionState } from '#lib/api/types.js';
+	import type { PaymentType, Receipt, ReceiptPositionState, ReceiptType } from '#lib/api/types.js';
 
 	/** Pot of new receipts until budget pots can be selected */
 	const DEFAULT_BUDGET_POT_ID = 1;
@@ -59,12 +59,17 @@
 	}
 
 	const hasErrors = (errors: object) => Object.values(errors).some(Boolean);
+
+	/** A row without any input, it is not saved. The last one is the row for entering a new position */
+	const isBlank = (row: PositionRow) => !row.description.trim() && !row.amount.trim() && !row.depositAmount.trim();
+
+	/** From the earliest to the latest state */
+	const STATE_ORDER: ReceiptPositionState[] = ['Planned', 'Payable', 'Completed'];
 </script>
 
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -76,9 +81,12 @@
 	import { isApiError } from '#lib/api/errors.js';
 	import { formatAmountInput, formatMoney, parseAmount } from '#lib/texts/money.js';
 	import { formatIban, isValidIban, normalizeIban } from '#lib/texts/iban.js';
-	import { paymentTypeLabels, positionStateLabels } from '#lib/texts/receipts.js';
+	import { paymentTypeLabels, positionStateLabels, receiptTypeLabels } from '#lib/texts/receipts.js';
 	import { cn } from '#lib/type-utils.js';
 	import { emptyToNull, toFieldErrors } from '#lib/utils.js';
+	import ReceiptStateBadge from '#lib/components/receipts/ReceiptStateBadge.svelte';
+	import ReceiptTypeBadge from '#lib/components/receipts/ReceiptTypeBadge.svelte';
+	import HelpHint from '#lib/components/HelpHint.svelte';
 	import ReceiverFields, {
 		RECEIVER_ADDRESSLINE_MAX_LENGTH,
 		RECEIVER_NAME_MAX_LENGTH,
@@ -110,6 +118,7 @@
 	let title = $state(initialReceipt?.description ?? '');
 	let receiptAt = $state(initialReceipt?.receiptAt ?? todayIso());
 	let paymentType = $state<PaymentType>(initialReceipt?.paymentType ?? 'Bank');
+	let type = $state<ReceiptType>(initialReceipt?.type ?? 'Standard');
 	let receiver = $state<ReceiverInput>({
 		name: initialReceipt?.receiver?.name ?? '',
 		iban: initialReceipt?.receiver?.iban ? formatIban(initialReceipt.receiver.iban) : '',
@@ -118,9 +127,6 @@
 	});
 	// Cash is paid in person, an IBAN entered before switching to cash is not saved
 	const receiverIban = $derived(paymentType === 'Cash' ? '' : receiver.iban.trim());
-	const hasReceiver = $derived(
-		[receiver.name, receiverIban, receiver.addressline1, receiver.addressline2].some((value) => value.trim())
-	);
 	let positions = $state<PositionRow[]>(
 		initialReceipt
 			? initialReceipt.positions.map((position) =>
@@ -133,8 +139,49 @@
 						state: position.state
 					})
 				)
-			: [createRow()]
+			: []
 	);
+
+	/** The positions that are saved, blank rows are left out */
+	const filledPositions = $derived(positions.filter((row) => !isBlank(row)));
+
+	// Totals of the valid amounts, invalid ones are left out until corrected
+	const totalAmount = $derived(filledPositions.reduce((sum, row) => sum + (parseAmount(row.amount) ?? 0), 0));
+	const totalDepositAmount = $derived(
+		filledPositions.reduce((sum, row) => sum + (parseAmount(row.depositAmount) ?? 0), 0)
+	);
+
+	/**
+	 * Only money paid out goes to a receiver. Otherwise the receiver is hidden and not saved, but kept in the form in
+	 * case the total becomes negative again
+	 */
+	const showReceiver = $derived(totalAmount < 0);
+	const hasReceiver = $derived(
+		showReceiver &&
+			[receiver.name, receiverIban, receiver.addressline1, receiver.addressline2].some((value) => value.trim())
+	);
+
+	/** State of the receipt: the earliest state of its positions */
+	const receiptState = $derived<ReceiptPositionState>(
+		STATE_ORDER.find((state) => filledPositions.some((row) => row.state === state)) ??
+			positions.at(-1)?.state ??
+			'Planned'
+	);
+
+	function setAllStates(state: ReceiptPositionState) {
+		for (const row of positions) row.state = state;
+	}
+
+	// There is always a blank row at the end, so a new position can be entered right away
+	$effect.pre(() => {
+		const last = positions.at(-1);
+		if ((!last || !isBlank(last)) && filledPositions.length < MAX_POSITIONS) {
+			untrack(() => positions.push(createRow({ state: receiptState })));
+		}
+	});
+
+	/** The blank row at the end, it can't be removed */
+	const isNewRow = (row: PositionRow) => row === positions.at(-1) && isBlank(row);
 
 	let submitted = $state(false);
 	let serverErrors = $state<FormErrors>({});
@@ -143,8 +190,8 @@
 	const errors = $derived<FormErrors>({
 		title: title.trim().length > TITLE_MAX_LENGTH ? `Höchstens ${TITLE_MAX_LENGTH} Zeichen` : undefined,
 		receiptAt: receiptAt ? undefined : 'Bitte ein Datum angeben',
-		positions: positions.length > MAX_POSITIONS ? `Höchstens ${MAX_POSITIONS} Positionen` : undefined,
-		positionRows: Object.fromEntries(positions.map((row) => [row.rowKey, validatePosition(row)])),
+		positions: filledPositions.length > MAX_POSITIONS ? `Höchstens ${MAX_POSITIONS} Positionen` : undefined,
+		positionRows: Object.fromEntries(filledPositions.map((row) => [row.rowKey, validatePosition(row)])),
 		receiver: validateReceiver()
 	});
 
@@ -181,17 +228,7 @@
 		return serverErrors.positionRows?.[row.rowKey]?.[field] ?? (submitted ? errors.positionRows?.[row.rowKey]?.[field] : undefined);
 	}
 
-	// Totals of the valid amounts, invalid ones are left out until corrected
-	const totalAmount = $derived(positions.reduce((sum, row) => sum + (parseAmount(row.amount) ?? 0), 0));
-	const totalDepositAmount = $derived(
-		positions.reduce((sum, row) => sum + (parseAmount(row.depositAmount) ?? 0), 0)
-	);
-
 	const budgetPotId = initialReceipt ? Number(initialReceipt.budgetPotId) : DEFAULT_BUDGET_POT_ID;
-
-	function addPosition() {
-		positions.push(createRow());
-	}
 
 	function removePosition(row: PositionRow) {
 		positions = positions.filter((other) => other.rowKey !== row.rowKey);
@@ -215,7 +252,7 @@
 			else toast.error('Die Eingaben sind ungültig');
 		} else {
 			const match = /^Positions\[(\d+)\]\.(\w+)$/.exec(field);
-			const row = match ? positions[Number(match[1])] : undefined;
+			const row = match ? filledPositions[Number(match[1])] : undefined;
 			const positionField = ({ Description: 'description', Amount: 'amount', DepositAmount: 'depositAmount' } as const)[
 				match?.[2] as 'Description' | 'Amount' | 'DepositAmount'
 			];
@@ -226,7 +263,8 @@
 	}
 
 	function send(potId: number) {
-		const positionBodies = positions.map((row) => ({
+		const savedRows = filledPositions;
+		const positionBodies = savedRows.map((row) => ({
 			description: row.description.trim(),
 			comment: row.comment ?? null,
 			amount: parseAmount(row.amount) ?? 0,
@@ -237,6 +275,7 @@
 			receiptAt,
 			description: emptyToNull(title),
 			paymentType,
+			type,
 			budgetPotId: potId,
 			receiver: hasReceiver
 				? {
@@ -253,7 +292,7 @@
 				params: { query: { accountingUnitKey, fiscalYearKey, number: initialReceipt.number } },
 				body: {
 					...body,
-					positions: positionBodies.map((position, index) => ({ ...position, id: positions[index].id ?? null }))
+					positions: positionBodies.map((position, index) => ({ ...position, id: savedRows[index].id ?? null }))
 				}
 			});
 		}
@@ -298,6 +337,14 @@
 	const cellInputClass = 'h-8';
 </script>
 
+{#snippet stateItems()}
+	{#each Object.entries(positionStateLabels) as [value, label] (value)}
+		<Select.Item {value} {label}>
+			<ReceiptStateBadge state={value as ReceiptPositionState} />
+		</Select.Item>
+	{/each}
+{/snippet}
+
 <form class="flex min-h-0 flex-1 flex-col" onsubmit={handleSubmit} oninput={clearServerErrors} novalidate>
 	<!-- Space on the right for the close button of the panel -->
 	<header class="border-b py-4 pr-14 pl-6">
@@ -314,20 +361,41 @@
 	<div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
 		<Field.Group>
 			<Field.Field data-invalid={!!shownError('title') || undefined}>
-				<Field.Label for="receipt-title">Titel</Field.Label>
-				<Input
-					id="receipt-title"
-					bind:value={title}
-					maxlength={TITLE_MAX_LENGTH}
-					placeholder="z. B. Sommerfest Getränke"
-					class="text-base font-semibold"
-					aria-invalid={!!shownError('title') || undefined}
-					autofocus={!isEdit}
-				/>
+				<div class="flex items-center gap-1">
+					<Field.Label for="receipt-title" class="w-auto">Titel</Field.Label>
+					<HelpHint label="Abrechnungstyp">
+						<p><ReceiptTypeBadge type={'Standard'} showStandard /> - eine normale Abrechnung, also bspw. ein Kauf, eine Veranstaltung oder eine Pfandrückgabe</p>
+						<p><ReceiptTypeBadge type={'BudgetInstallment'} showStandard /> - Einnahmen durch den StuRa</p>
+						<p><ReceiptTypeBadge type={'Carryover'} showStandard /> - mit diesem Typ beginnt das Haushaltjahr. Damit werden die offenen Bestände (Kasse, Konto, Pfand) des vorherigen Haushaltsjahres, ins neue Haushaltsjahr übernommen.</p>
+					</HelpHint>
+				</div>
+				<div class="flex gap-2">
+					<Select.Root type="single" bind:value={type}>
+						<Select.Trigger class="shrink-0" aria-label="Typ">
+							<ReceiptTypeBadge {type} showStandard />
+						</Select.Trigger>
+						<Select.Content>
+							{#each Object.entries(receiptTypeLabels) as [value, label] (value)}
+								<Select.Item {value} {label}>
+									<ReceiptTypeBadge type={value as ReceiptType} showStandard />
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					<Input
+						id="receipt-title"
+						bind:value={title}
+						maxlength={TITLE_MAX_LENGTH}
+						placeholder="z. B. Sommerfest Getränke"
+						class="min-w-0 flex-1 text-base font-semibold"
+						aria-invalid={!!shownError('title') || undefined}
+						autofocus={!isEdit}
+					/>
+				</div>
 				<Field.Error errors={toFieldErrors(shownError('title'))} />
 			</Field.Field>
 
-			<div class="grid gap-4 sm:grid-cols-3">
+			<div class="grid gap-4 @sm/field-group:grid-cols-2 @lg/field-group:grid-cols-3">
 				<Field.Field data-invalid={!!shownError('receiptAt') || undefined}>
 					<Field.Label for="receipt-date">Datum</Field.Label>
 					<Input
@@ -363,22 +431,18 @@
 			</div>
 		</Field.Group>
 
-		<ReceiverFields
-			{accountingUnitKey}
-			bind:receiver
-			{paymentType}
-			errors={shownReceiverErrors}
-			onSelect={clearServerErrors}
-		/>
+		{#if showReceiver}
+			<ReceiverFields
+				{accountingUnitKey}
+				bind:receiver
+				{paymentType}
+				errors={shownReceiverErrors}
+				onSelect={clearServerErrors}
+			/>
+		{/if}
 
 		<section class="flex flex-col gap-3" aria-labelledby="receipt-positions-heading">
-			<div class="flex items-center justify-between gap-2">
-				<h3 id="receipt-positions-heading" class="font-semibold">Positionen</h3>
-				<Button variant="outline" size="sm" onclick={addPosition} disabled={positions.length >= MAX_POSITIONS}>
-					<PlusIcon />
-					Position hinzufügen
-				</Button>
-			</div>
+			<h3 id="receipt-positions-heading" class="font-semibold">Positionen</h3>
 
 			<div class="overflow-x-auto rounded-lg ring-1 ring-foreground/10">
 				<Table.Root>
@@ -387,7 +451,16 @@
 							<Table.Head class="min-w-[200px] pl-3">Beschreibung</Table.Head>
 							<Table.Head class="w-[120px] text-right">Betrag</Table.Head>
 							<Table.Head class="w-[120px] text-right">Pfand</Table.Head>
-							<Table.Head class="w-[130px]">Status</Table.Head>
+							<Table.Head class="w-[130px]">
+								<div class="flex items-center gap-1">
+									Status
+									<HelpHint label="Status">
+										<p><ReceiptStateBadge state={'Planned'} /> - Positionen bei denen bisher noch kein Geld geflossen ist, sie also nur geplant sind. Beträge können sich demanch noch frei ändern.</p>
+										<p><ReceiptStateBadge state={'Payable'} /> - Positionen bei denen noch kein Geld des Haushalts geflossen ist, welche aber bereits von jemandem bezahlt / eingenommen wurden. Es existiert normalerweise bereits eine Rechnung oder Eigenbeleg und der Betrag ist fest.</p>
+										<p><ReceiptStateBadge state={'Completed'} /> - Positionen bei denen Geld des Haushalts geflossen ist. Es wurde also bereits ein-/ausgezahlt.</p>
+									</HelpHint>
+								</div>
+							</Table.Head>
 							<Table.Head class="w-10 pr-3"><span class="sr-only">Aktionen</span></Table.Head>
 						</Table.Row>
 					</Table.Header>
@@ -432,44 +505,52 @@
 								<Table.Cell>
 									<Select.Root type="single" bind:value={row.state}>
 										<Select.Trigger size="sm" class="w-full" aria-label={`Status der Position ${index + 1}`}>
-											{positionStateLabels[row.state]}
+											<ReceiptStateBadge state={row.state} />
 										</Select.Trigger>
 										<Select.Content>
-											{#each Object.entries(positionStateLabels) as [value, label] (value)}
-												<Select.Item {value} {label} />
-											{/each}
+											{@render stateItems()}
 										</Select.Content>
 									</Select.Root>
 								</Table.Cell>
 								<Table.Cell class="pr-3 text-right">
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-										aria-label={`Position ${index + 1} entfernen`}
-										title="Entfernen"
-										onclick={() => removePosition(row)}
-									>
-										<Trash2Icon />
-									</Button>
+									{#if !isNewRow(row)}
+										<Button
+											variant="ghost"
+											size="icon-sm"
+											class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+											aria-label={`Position ${index + 1} entfernen`}
+											title="Entfernen"
+											onclick={() => removePosition(row)}
+										>
+											<Trash2Icon />
+										</Button>
+									{/if}
 								</Table.Cell>
-							</Table.Row>
-						{:else}
-							<Table.Row>
-								<Table.Cell colspan={5} class="py-6 text-center text-muted-foreground">Keine Positionen</Table.Cell>
 							</Table.Row>
 						{/each}
 					</Table.Body>
-					{#if positions.length > 0}
-						<Table.Footer>
-							<Table.Row>
-								<Table.Cell class="pl-3 font-semibold">Summe</Table.Cell>
-								<Table.Cell class="text-right font-semibold tabular-nums">{formatMoney(totalAmount)}</Table.Cell>
-								<Table.Cell class="text-right font-semibold tabular-nums">{formatMoney(totalDepositAmount)}</Table.Cell>
-								<Table.Cell colspan={2}></Table.Cell>
-							</Table.Row>
-						</Table.Footer>
-					{/if}
+					<Table.Footer>
+						<Table.Row>
+							<Table.Cell class="pl-3 font-semibold">Summe</Table.Cell>
+							<Table.Cell class="text-right font-semibold tabular-nums">{formatMoney(totalAmount)}</Table.Cell>
+							<Table.Cell class="text-right font-semibold tabular-nums">{formatMoney(totalDepositAmount)}</Table.Cell>
+							<Table.Cell>
+								<!-- Shows the earliest state of the positions, choosing one sets it for all of them -->
+								<Select.Root
+									type="single"
+									bind:value={() => receiptState, (value) => setAllStates(value as ReceiptPositionState)}
+								>
+									<Select.Trigger size="sm" class="w-full font-normal" aria-label="Status der Abrechnung">
+										<ReceiptStateBadge state={receiptState} />
+									</Select.Trigger>
+									<Select.Content>
+										{@render stateItems()}
+									</Select.Content>
+								</Select.Root>
+							</Table.Cell>
+							<Table.Cell></Table.Cell>
+						</Table.Row>
+					</Table.Footer>
 				</Table.Root>
 			</div>
 			<Field.Error errors={toFieldErrors(shownError('positions'))} />

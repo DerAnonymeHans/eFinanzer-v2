@@ -176,6 +176,9 @@ namespace eFinanzer.Migrations
                     b.Property<DateOnly>("ReceiptAt")
                         .HasColumnType("date");
 
+                    b.Property<ReceiptType>("Type")
+                        .HasColumnType("receipt_type");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 

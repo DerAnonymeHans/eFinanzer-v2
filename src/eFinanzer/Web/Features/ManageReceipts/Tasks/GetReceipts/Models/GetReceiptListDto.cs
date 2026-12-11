@@ -14,6 +14,7 @@ public record GetReceiptListDto
     public required string CreatorId { get; init; }
     public string? Description { get; init; }
     public required PaymentType PaymentType { get; init; }
+    public required ReceiptType Type { get; init; }
     public ReceiptReceiverDto? Receiver { get; init; }
     public required int BudgetPotId { get; init; }
     public required int PositionsCount { get; init; }
@@ -25,4 +26,26 @@ public record GetReceiptListDto
     /// Sum of the deposit amounts of all positions
     /// </summary>
     public required decimal TotalDepositAmount { get; init; }
+    
+    /// <summary>
+    /// Balance of the bank account after this receipt: the amounts of all bank receipts of the fiscal year up to this
+    /// one, in the reverse order of the list. Counts the positions in <see cref="GetReceiptsFilter.RunningTotalStates"/>
+    /// and ignores the other filters.
+    /// </summary>
+    public required decimal RunningBankAmount { get; init; }
+
+    /// <summary>
+    /// Like <see cref="RunningBankAmount"/>, for the cash receipts
+    /// </summary>
+    public required decimal RunningCashAmount { get; init; }
+
+    /// <summary>
+    /// Like <see cref="RunningBankAmount"/>, for the deposit amounts of all receipts
+    /// </summary>
+    public required decimal RunningDepositAmount { get; init; }
+    
+    /// <summary>
+    /// Earliest state of the positions, null if the receipt has no positions
+    /// </summary>
+    public ReceiptPositionState? State { get; init; }
 }

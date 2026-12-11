@@ -14,6 +14,10 @@ public record CreateReceiptCommand
     public required DateOnly ReceiptAt { get; init; }
     public string? Description { get; init; }
     public required PaymentType PaymentType { get; init; }
+    /// <summary>
+    /// Standard if not given
+    /// </summary>
+    public ReceiptType Type { get; init; } = ReceiptType.Standard;
     public ReceiptReceiverDto? Receiver { get; init; }
     public required int BudgetPotId { get; init; }
     public required CreateReceiptPosition[] Positions { get; init; }

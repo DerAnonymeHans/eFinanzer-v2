@@ -31,6 +31,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         ReceiptAt = new DateOnly(2026, 8, 1),
         Description = "Neue Beschreibung",
         PaymentType = PaymentType.Cash,
+        Type = ReceiptType.Carryover,
         Receiver = new ReceiptReceiverDto { Name = "Müller", Addressline1 = "Straße 1" },
         BudgetPotId = _budgetPots.Fsr2026,
         Positions = _receipt.Positions!
@@ -69,6 +70,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal(new DateOnly(2026, 8, 1), stored.ReceiptAt);
         Assert.Equal("Neue Beschreibung", stored.Description);
         Assert.Equal(PaymentType.Cash, stored.PaymentType);
+        Assert.Equal(ReceiptType.Carryover, stored.Type);
         Assert.Equal(new ReceiptReceiver { Name = "Müller", Addressline1 = "Straße 1" }, stored.Receiver);
         Assert.Equal(FixedTimeProvider.DefaultNow, stored.UpdatedAt);
         Assert.Equal(Created, stored.CreatedAt);

@@ -9,6 +9,27 @@ export function formatDateTime(timestamp: string): string {
 	return `${day}, ${pad(date.getHours())}:${pad(date.getMinutes())} Uhr`;
 }
 
+const MONTH_NAMES = [
+	'Januar',
+	'Februar',
+	'März',
+	'April',
+	'Mai',
+	'Juni',
+	'Juli',
+	'August',
+	'September',
+	'Oktober',
+	'November',
+	'Dezember'
+];
+
+/** Month and year of a date, e.g. "Oktober 2026" */
+export function formatMonth(date: DateValue | string): string {
+	const { month, year } = typeof date === 'string' ? parseDate(date) : date;
+	return `${MONTH_NAMES[month - 1]} ${year}`;
+}
+
 /** German date as shown to the user, e.g. "01.10.2026" */
 export function formatDate(date: DateValue | string): string {
 	const { day, month, year } = typeof date === 'string' ? parseDate(date) : date;

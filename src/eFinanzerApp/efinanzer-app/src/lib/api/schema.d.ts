@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/get-fiscal-year-overview/get-total-amounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetFiscalYearTotalAmounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -559,6 +575,7 @@ export interface components {
             receiptAt: string;
             description?: null | string;
             paymentType: components["schemas"]["PaymentType"];
+            type?: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
             /** Format: int32 */
             budgetPotId: number | string;
@@ -707,6 +724,11 @@ export interface components {
             /** Format: int32 */
             budgetsCount: number | string;
         };
+        GetFiscalYearTotalAmountsDto: {
+            totalCashAmount: components["schemas"]["TotalAmountsByStateDto"];
+            totalBankAmount: components["schemas"]["TotalAmountsByStateDto"];
+            totalDepositAmount: components["schemas"]["TotalAmountsByStateDto"];
+        };
         GetReceiptDto: {
             number: string;
             accountingUnitKey: string;
@@ -720,6 +742,7 @@ export interface components {
             creatorId: string;
             description?: null | string;
             paymentType: components["schemas"]["PaymentType"];
+            type: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
             /** Format: int32 */
             budgetPotId: number | string;
@@ -738,6 +761,7 @@ export interface components {
             creatorId: string;
             description?: null | string;
             paymentType: components["schemas"]["PaymentType"];
+            type: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
             /** Format: int32 */
             budgetPotId: number | string;
@@ -747,6 +771,13 @@ export interface components {
             totalAmount: number | string;
             /** Format: double */
             totalDepositAmount: number | string;
+            /** Format: double */
+            runningBankAmount: number | string;
+            /** Format: double */
+            runningCashAmount: number | string;
+            /** Format: double */
+            runningDepositAmount: number | string;
+            state?: null | components["schemas"]["ReceiptPositionState"];
         };
         GetReceiptReceiverDto: {
             name: string;
@@ -981,6 +1012,8 @@ export interface components {
             addressline2?: null | string;
         };
         /** @enum {unknown} */
+        ReceiptType: "Standard" | "BudgetInstallment" | "Carryover";
+        /** @enum {unknown} */
         ResolutionStatus: "Dismissed" | "Approved" | null;
         ResolveRoleChangeRequestRequest: {
             resolution: components["schemas"]["ResolutionStatus"];
@@ -1026,6 +1059,14 @@ export interface components {
         };
         /** Format: binary */
         Stream: string;
+        TotalAmountsByStateDto: {
+            /** Format: double */
+            planned: number | string;
+            /** Format: double */
+            payable: number | string;
+            /** Format: double */
+            completed: number | string;
+        };
         UnknownUserError: {
             userName: string;
             message?: string;
@@ -1066,6 +1107,7 @@ export interface components {
             receiptAt: string;
             description?: null | string;
             paymentType: components["schemas"]["PaymentType"];
+            type?: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
             /** Format: int32 */
             budgetPotId: number | string;
@@ -1480,11 +1522,14 @@ export interface operations {
                 fiscalYearKey: string;
                 PaymentType?: components["schemas"]["PaymentType"];
                 PositionStates?: components["schemas"]["ReceiptPositionState"][];
+                States?: components["schemas"]["ReceiptPositionState"][];
+                RunningTotalStates?: components["schemas"]["ReceiptPositionState"][];
                 ReceiptAtFrom?: string;
                 ReceiptAtTo?: string;
                 CreatedAtFrom?: string;
                 CreatedAtTo?: string;
                 BudgetPotId?: number | string;
+                HasDepositAmount?: boolean;
                 CreatorId?: string;
                 Description?: string;
                 PositionDescription?: string;
@@ -2141,6 +2186,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserAccess"];
+                };
+            };
+        };
+    };
+    GetFiscalYearTotalAmounts: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetFiscalYearTotalAmountsDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
                 };
             };
         };
