@@ -365,9 +365,9 @@
 				<div class="flex items-center gap-1">
 					<Field.Label for="receipt-title" class="w-auto">Titel</Field.Label>
 					<HelpHint label="Abrechnungstyp">
-						<p><ReceiptTypeBadge type={'Standard'} showStandard /> - eine normale Abrechnung, also bspw. ein Kauf, eine Veranstaltung oder eine Pfandrückgabe</p>
-						<p><ReceiptTypeBadge type={'BudgetInstallment'} showStandard /> - Einnahmen durch den StuRa</p>
-						<p><ReceiptTypeBadge type={'Carryover'} showStandard /> - mit diesem Typ beginnt das Haushaltjahr. Damit werden die offenen Bestände (Kasse, Konto, Pfand) des vorherigen Haushaltsjahres, ins neue Haushaltsjahr übernommen.</p>
+						<p><ReceiptTypeBadge type="Standard" showStandard /> - eine normale Abrechnung, also bspw. ein Kauf, eine Veranstaltung oder eine Pfandrückgabe</p>
+						<p><ReceiptTypeBadge type="BudgetInstallment" showStandard /> - Einnahmen durch den StuRa</p>
+						<p><ReceiptTypeBadge type="Carryover" showStandard /> - mit diesem Typ beginnt das Haushaltjahr. Damit werden die offenen Bestände (Kasse, Konto, Pfand) des vorherigen Haushaltsjahres, ins neue Haushaltsjahr übernommen.</p>
 					</HelpHint>
 				</div>
 				<div class="flex gap-2">
@@ -472,9 +472,9 @@
 								<div class="flex items-center gap-1">
 									Status
 									<HelpHint label="Status">
-										<p><ReceiptStateBadge state={'Planned'} /> - Positionen bei denen bisher noch kein Geld geflossen ist, sie also nur geplant sind. Beträge können sich demanch noch frei ändern.</p>
-										<p><ReceiptStateBadge state={'Payable'} /> - Positionen bei denen noch kein Geld des Haushalts geflossen ist, welche aber bereits von jemandem bezahlt / eingenommen wurden. Es existiert normalerweise bereits eine Rechnung oder Eigenbeleg und der Betrag ist fest.</p>
-										<p><ReceiptStateBadge state={'Completed'} /> - Positionen bei denen Geld des Haushalts geflossen ist. Es wurde also bereits ein-/ausgezahlt.</p>
+										<p><ReceiptStateBadge state="Planned" /> - Positionen bei denen bisher noch kein Geld geflossen ist, sie also nur geplant sind. Beträge können sich demanch noch frei ändern.</p>
+										<p><ReceiptStateBadge state="Payable" /> - Positionen bei denen noch kein Geld des Haushalts geflossen ist, welche aber bereits von jemandem bezahlt / eingenommen wurden. Es existiert normalerweise bereits eine Rechnung oder Eigenbeleg und der Betrag ist fest.</p>
+										<p><ReceiptStateBadge state="Completed" /> - Positionen bei denen Geld des Haushalts geflossen ist. Es wurde also bereits ein-/ausgezahlt.</p>
 									</HelpHint>
 								</div>
 							</Table.Head>
