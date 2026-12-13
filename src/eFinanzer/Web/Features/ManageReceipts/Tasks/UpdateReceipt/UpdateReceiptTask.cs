@@ -45,8 +45,9 @@ public class UpdateReceiptTask(
         if (receipt is null)
             return new NotFoundError(nameof(Receipt), $"{command.AccountingUnitKey}/{command.FiscalYearKey}/{number}");
 
+        var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
         var referenceValidation = await context.ValidateReferences(command.AccountingUnitKey, command.FiscalYearKey,
-            command.ReceiptAt, command.BudgetPotKey, ct);
+            command.ReceiptAt, command.BudgetPotKey, receipt.BudgetPotKey, today, ct);
         if (referenceValidation.IsError)
             return referenceValidation;
 

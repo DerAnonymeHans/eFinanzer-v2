@@ -23,6 +23,7 @@ public record UserAccess
         public required string Key { get; init; }
         public string? Name { get; init; }
         public bool ManageFiscalYears { get; init; }
+        public bool ManageBudgets { get; init; }
         
         public required AccountingUnitRole[] AccountingUnitRoles { get; init; }
         public required FiscalYearDto[] FiscalYears { get; init; }

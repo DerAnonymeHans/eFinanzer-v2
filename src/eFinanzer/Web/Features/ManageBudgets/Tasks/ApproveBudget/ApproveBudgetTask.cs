@@ -24,6 +24,7 @@ public interface IApproveBudgetTask
     /// Checks whether a budget could be approved. A budget is valid if
     /// <list type="bullet">
     /// <item>its <see cref="Budget.ValidFrom"/> is today or later,</item>
+    /// <item>all of its pots have a name,</item>
     /// <item>it contains every pot of the fiscal year that has receipts, and</item>
     /// <item>the expenditures of its pots add up to its <see cref="Budget.ExpectedAmount"/>.</item>
     /// </list>
@@ -124,16 +125,34 @@ public class ApproveBudgetTask(
 
         var pots = await context.BudgetPotVersions
             .Where(x => x.BudgetGroup!.BudgetId == budget.Id)
-            .Select(x => new { x.BudgetPotKey, x.ExpenditureAmount })
+            .Select(x => new { x.BudgetPotKey, x.Name, x.ExpenditureAmount })
             .ToListAsync(ct);
         var potKeys = pots.Select(x => x.BudgetPotKey).ToList();
 
-        // Receipts of pots missing from the budget would no longer belong to any pot of it
+        // Pots must have names
+        var unnamedPotKeys = pots
+            .Where(x => string.IsNullOrWhiteSpace(x.Name))
+            .Select(x => x.BudgetPotKey)
+            .Order()
+            .ToArray();
+        if (unnamedPotKeys.Length > 0)
+        {
+            problems.Add(new BudgetProblemDto
+            {
+                Type = BudgetProblemType.PotsWithoutName,
+                Message = $"The pots {string.Join(", ", unnamedPotKeys)} have no name",
+                PotKeys = unnamedPotKeys,
+            });
+        }
+
+        // Receipts of pots missing from the budget would no longer belong to any pot of it. Carryover and
+        // BudgetInstallment receipts have no pot.
         var missingPotKeys = await context.Receipts
             .Where(x => x.AccountingUnitKey == budget.AccountingUnitKey &&
                         x.FiscalYearKey == budget.FiscalYearKey &&
+                        x.BudgetPotKey != null &&
                         !potKeys.Contains(x.BudgetPotKey))
-            .Select(x => x.BudgetPotKey)
+            .Select(x => x.BudgetPotKey!)
             .Distinct()
             .OrderBy(x => x)
             .ToArrayAsync(ct);

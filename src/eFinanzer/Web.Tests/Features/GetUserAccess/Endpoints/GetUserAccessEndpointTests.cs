@@ -98,6 +98,7 @@ public class GetUserAccessEndpointTests(DatabaseFixture database) : DatabaseTest
         Assert.Equal("fsr", fsr.Key);
         Assert.Equal("FSR", fsr.Name);
         Assert.True(fsr.ManageFiscalYears);
+        Assert.True(fsr.ManageBudgets);
         Assert.Equal([AccountingUnitRole.FinanceOfficer], fsr.AccountingUnitRoles);
         Assert.Equal(new UserAccess.FiscalYearDto { Key = "2026" }, Assert.Single(fsr.FiscalYears));
     }

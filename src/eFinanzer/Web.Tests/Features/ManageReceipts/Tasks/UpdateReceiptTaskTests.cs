@@ -50,6 +50,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
     {
         await base.InitializeAsync();
         _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
+        await SeedCurrentBudgets(Context, _budgetPots, TestContext.Current.CancellationToken);
         _receipt = Receipt("A1B", _budgetPots.Fsr2026, positions: [Position("Bier"), Position("Brot")]);
         Context.Receipts.Add(_receipt);
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -199,6 +200,41 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
 
         // Assert
         Assert.Equal(new NotFoundError(nameof(BudgetPot), $"fsr/2026/{_budgetPots.Fsr2027}"), result.Error);
+    }
+
+    [Fact]
+    public async Task Update_ToBudgetPotOutsideCurrentBudget_ReturnsInvalidInputAndKeepsBudgetPot()
+    {
+        // Arrange
+        Context.Add(BudgetPot("fsr", "2026", "ALT"));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Update(ValidCommand with { BudgetPotKey = "ALT" }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("BudgetPotKey", error.Field);
+        Assert.Equal(_budgetPots.Fsr2026, (await LoadReceipt()).BudgetPotKey);
+    }
+
+    [Fact]
+    public async Task Update_KeepingBudgetPotOutsideCurrentBudget_UpdatesReceipt()
+    {
+        // Arrange
+        Context.Add(BudgetPot("fsr", "2026", "ALT"));
+        Context.Receipts.Add(Receipt("C2D", "ALT"));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Update(ValidCommand with { Number = "C2D", BudgetPotKey = "ALT", Positions = [] },
+            CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var stored = await LoadReceipt("C2D");
+        Assert.Equal("ALT", stored.BudgetPotKey);
+        Assert.Equal("Neue Beschreibung", stored.Description);
     }
 
     [Fact]

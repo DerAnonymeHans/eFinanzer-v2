@@ -43,6 +43,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
     {
         await base.InitializeAsync();
         _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
+        await SeedCurrentBudgets(Context, _budgetPots, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -133,6 +134,23 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
 
         // Assert
         Assert.Equal(new NotFoundError(nameof(BudgetPot), "fsr/2026/XXX"), result.Error);
+    }
+
+    [Fact]
+    public async Task Create_BudgetPotOnlyInDraftBudget_ReturnsInvalidInput()
+    {
+        // Arrange
+        Context.Add(BudgetPot("fsr", "2026", "NEU"));
+        Context.Add(CurrentBudget("fsr", "2026", "NEU") with { Key = "DRAFT", ApprovedAt = null, SetApprovedBy = null });
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Create(ValidCommand with { BudgetPotKey = "NEU" }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("BudgetPotKey", error.Field);
+        Assert.False(await Context.Receipts.AnyAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

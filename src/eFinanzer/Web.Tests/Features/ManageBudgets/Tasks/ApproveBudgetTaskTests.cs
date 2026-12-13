@@ -1,4 +1,5 @@
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageBudgets.Models;
 using eFinanzer.Features.ManageBudgets.Tasks.ApproveBudget;
@@ -148,6 +149,39 @@ public class ApproveBudgetTaskTests(DatabaseFixture database) : DatabaseTest(dat
         var problem = Assert.Single(result.Value.Problems);
         Assert.Equal(BudgetProblemType.PotsWithReceiptsMissing, problem.Type);
         Assert.Equal(["PA1A"], problem.PotKeys);
+    }
+
+    [Fact]
+    public async Task Validate_ReceiptsWithoutPot_HasNoProblems()
+    {
+        // Arrange
+        Context.Receipts.AddRange(
+            Receipt("A1A", null!) with { Type = ReceiptType.Carryover },
+            Receipt("A1B", null!) with { Type = ReceiptType.BudgetInstallment });
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Validate("fsr", "2026", "HH26", CancellationToken.None);
+
+        // Assert
+        Assert.Empty(result.Value.Problems);
+    }
+
+    [Fact]
+    public async Task Validate_PotWithoutName_ReportsProblem()
+    {
+        // Arrange
+        await Context.BudgetPotVersions
+            .Where(x => x.BudgetPotKey == "SOMM")
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.Name, " "), TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Validate("fsr", "2026", "HH26", CancellationToken.None);
+
+        // Assert
+        var problem = Assert.Single(result.Value.Problems);
+        Assert.Equal(BudgetProblemType.PotsWithoutName, problem.Type);
+        Assert.Equal(["SOMM"], problem.PotKeys);
     }
 
     [Fact]

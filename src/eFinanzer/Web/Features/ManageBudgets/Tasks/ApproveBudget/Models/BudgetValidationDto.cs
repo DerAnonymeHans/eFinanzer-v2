@@ -24,6 +24,10 @@ public enum BudgetProblemType
     ValidFromMissing,
     ValidFromInPast,
     /// <summary>
+    /// Pots of the budget have no name, which is only allowed while it is not approved
+    /// </summary>
+    PotsWithoutName,
+    /// <summary>
     /// Pots of the fiscal year that have receipts are not part of the budget
     /// </summary>
     PotsWithReceiptsMissing,

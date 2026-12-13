@@ -37,6 +37,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
     {
         await base.InitializeAsync();
         _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
+        await SeedCurrentBudgets(Context, _budgetPots, TestContext.Current.CancellationToken);
         Context.Receipts.Add(Receipt("A1B", _budgetPots.Fsr2026, positions: [Position("Bier", state: ReceiptPositionState.Payable)]));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }

@@ -35,6 +35,52 @@ public static class ReceiptTestData
         return budgetPots;
     }
 
+    /// <summary>
+    /// Gives each fiscal year arranged by <see cref="SeedFiscalYears"/> an approved budget valid from its start, which
+    /// contains the pot of the fiscal year. Receipts can only be booked on pots of the current budget.
+    /// </summary>
+    public static async Task SeedCurrentBudgets(EFinanzerDbContext context, BudgetPots budgetPots, CancellationToken ct)
+    {
+        context.AddRange(
+            CurrentBudget("fsr", "2026", budgetPots.Fsr2026),
+            CurrentBudget("fsr", "2027", budgetPots.Fsr2027),
+            CurrentBudget("stura", "2026", budgetPots.Stura2026));
+        await context.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Approved budget valid from the start of its fiscal year with the given existing pots
+    /// </summary>
+    public static Budget CurrentBudget(string accountingUnitKey, string fiscalYearKey, params string[] potKeys) => new()
+    {
+        Key = "CUR",
+        AccountingUnitKey = accountingUnitKey,
+        FiscalYearKey = fiscalYearKey,
+        CreatorId = "alice",
+        CreatedAt = new DateTimeOffset(2025, 12, 1, 12, 0, 0, TimeSpan.Zero),
+        SetApprovedBy = "bob",
+        ApprovedAt = new DateTimeOffset(2025, 12, 2, 12, 0, 0, TimeSpan.Zero),
+        ValidFrom = new DateOnly(int.Parse(fiscalYearKey), 1, 1),
+        Groups =
+        [
+            new BudgetGroup
+            {
+                Key = "G1",
+                BudgetId = 0,
+                PotVersions = potKeys
+                    .Select(potKey => new BudgetPotVersion
+                    {
+                        BudgetPotKey = potKey,
+                        AccountingUnitKey = accountingUnitKey,
+                        FiscalYearKey = fiscalYearKey,
+                        Name = $"Topf {potKey}",
+                        BudgetGroupId = 0,
+                    })
+                    .ToList(),
+            },
+        ],
+    };
+
     private static FiscalYear FiscalYear(string accountingUnitKey, string key) => new()
     {
         AccountingUnitKey = accountingUnitKey,

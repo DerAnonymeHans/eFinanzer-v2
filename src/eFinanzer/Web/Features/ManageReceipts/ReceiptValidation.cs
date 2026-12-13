@@ -4,6 +4,7 @@ using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
+using eFinanzer.Features.ManageBudgets;
 using eFinanzer.Features.ManageReceipts.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -143,10 +144,15 @@ public static partial class ReceiptValidation
     }
 
     /// <summary>
-    /// The receipt must lie within its fiscal year and its budget pot, if any, must exist in the same fiscal year
+    /// The receipt must lie within its fiscal year and its budget pot, if any, must be part of the current budget of
+    /// that fiscal year. Pots of drafts and of budgets that are not current yet or anymore can't be booked on.
     /// </summary>
+    /// <param name="existingBudgetPotKey">
+    /// Pot the receipt is booked on already, which it may keep even if the current budget no longer contains it
+    /// </param>
     public static async Task<Result> ValidateReferences(this EFinanzerDbContext context, string accountingUnitKey,
-        string fiscalYearKey, DateOnly receiptAt, string? budgetPotKey, CancellationToken ct)
+        string fiscalYearKey, DateOnly receiptAt, string? budgetPotKey, string? existingBudgetPotKey, DateOnly today,
+        CancellationToken ct)
     {
         var fiscalYear = await context.FiscalYears
             .Where(x => x.AccountingUnitKey == accountingUnitKey && x.Key == fiscalYearKey)
@@ -158,7 +164,15 @@ public static partial class ReceiptValidation
         if (receiptAt < fiscalYear.StartDate || receiptAt > fiscalYear.EndDate)
             return new InvalidInputError("ReceiptAt", $"ReceiptAt must be within the fiscal year ({fiscalYear.StartDate:yyyy-MM-dd} to {fiscalYear.EndDate:yyyy-MM-dd})");
 
-        if (budgetPotKey is null)
+        if (budgetPotKey is null || budgetPotKey == existingBudgetPotKey)
+            return Result.Ok();
+
+        var currentBudgetId = await context.GetCurrentBudgets(accountingUnitKey, fiscalYearKey, today)
+            .Select(x => (int?)x.Id)
+            .FirstOrDefaultAsync(ct);
+        var isInCurrentBudget = currentBudgetId is not null && await context.BudgetPotVersions
+            .AnyAsync(x => x.BudgetGroup!.BudgetId == currentBudgetId && x.BudgetPotKey == budgetPotKey, ct);
+        if (isInCurrentBudget)
             return Result.Ok();
 
         var budgetPotExists = await context.BudgetPots
@@ -168,7 +182,7 @@ public static partial class ReceiptValidation
         if (!budgetPotExists)
             return new NotFoundError(nameof(BudgetPot), $"{accountingUnitKey}/{fiscalYearKey}/{budgetPotKey}");
 
-        return Result.Ok();
+        return new InvalidInputError("BudgetPotKey", $"Budget pot '{budgetPotKey}' is not part of the current budget");
     }
 
     /// <summary>

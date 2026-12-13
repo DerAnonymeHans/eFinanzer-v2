@@ -2,12 +2,13 @@
 	import apiClient from '#lib/api/client.js';
 	import type { LoadFunctionResult } from '#lib/api/data-loading.svelte.js';
 	import type { operations } from '#lib/api/schema.js';
-	import type { PaymentType, ReceiptListItem, ReceiptPositionState } from '#lib/api/types.js';
+	import type { BudgetGroup, PaymentType, ReceiptListItem, ReceiptPositionState } from '#lib/api/types.js';
 	import type { OffsetPagination, Page } from '#lib/components/pagination/pagination.js';
 	import { type CalendarDate, parseDate } from '@internationalized/date';
 	import type { DateRange } from 'bits-ui';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { amountColor } from '#lib/components/amount-color.js';
+	import { formatPot, formatPotKey } from '#lib/texts/budget-pots.js';
 
 	/** The API allows at most 100 */
 	const PAGE_SIZES = [25, 50, 100];
@@ -190,7 +191,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { RangeCalendar } from '#lib/components/ui/range-calendar/index.js';
 	import ColumnFilter from '#lib/components/ColumnFilter.svelte';
@@ -210,6 +211,8 @@
 		fiscalYearKey: string;
 		columns: ReceiptColumn[];
 		filter?: ReceiptsFilter;
+		/** Groups of the current budget, their pots are offered in the filter of the Topf column */
+		budgetPotGroups?: BudgetGroup[];
 		/** Changes after a receipt was saved, so the page is loaded again */
 		version: number;
 		/** Called with the number of a clicked receipt */
@@ -225,6 +228,7 @@
 		fiscalYearKey,
 		columns,
 		filter = {},
+		budgetPotGroups = [],
 		version,
 		onSelect,
 		activeNumber,
@@ -240,7 +244,8 @@
 	let receiptAtRange = $state<DateRange | undefined>(initialFilters.receiptAtRange);
 	let states = $state<ReceiptPositionState[]>(initialFilters.states);
 	let paymentTypes = $state<PaymentType[]>(initialFilters.paymentTypes);
-	let budgetPotInput = $state(initialFilters.budgetPot);
+	/** Key of the pot, empty for all pots */
+	let budgetPotKey = $state(initialFilters.budgetPot);
 
 	$effect(() => {
 		const term = searchInput.trim();
@@ -248,12 +253,16 @@
 		return () => clearTimeout(timeout);
 	});
 
-	const budgetPotId = $derived(/^\d+$/.test(budgetPotInput.trim()) ? Number(budgetPotInput.trim()) : undefined);
+	/** A pot from the URL may be missing in the current budget, then its key is shown */
+	const budgetPotLabel = $derived.by(() => {
+		const pot = budgetPotGroups.flatMap((group) => group.pots).find((pot) => pot.key === budgetPotKey);
+		return formatPot(pot ?? { key: budgetPotKey });
+	});
 
 	const activeFilters = $derived<Record<FilterColumn, boolean>>({
 		receiptAt: !!receiptAtRange?.start,
 		state: states.length > 0,
-		budgetPot: budgetPotId !== undefined,
+		budgetPot: !!budgetPotKey,
 		// Both types are the same as no filter
 		paymentType: paymentTypes.length === 1
 	});
@@ -267,7 +276,7 @@
 		ReceiptAtTo: (receiptAtRange?.end ?? receiptAtRange?.start)?.toString(),
 		States: states.length > 0 ? states : undefined,
 		PaymentType: paymentTypes.length === 1 ? paymentTypes[0] : undefined,
-		BudgetPotId: budgetPotId
+		BudgetPotKey: budgetPotKey || undefined
 	});
 	const combinedFilter = $derived<ReceiptsFilter>({
 		...Object.fromEntries(Object.entries(userFilter).filter(([, value]) => value !== undefined)),
@@ -281,7 +290,7 @@
 			receiptAtRange: receiptAtRange?.start ? { start: receiptAtRange.start, end: receiptAtRange.end } : undefined,
 			states,
 			paymentTypes,
-			budgetPot: budgetPotId?.toString() ?? ''
+			budgetPot: budgetPotKey
 		};
 		const path = resolve('/haushalte/[accountingUnitKey]/[fiscalYearKey]/abrechnungen', {
 			accountingUnitKey,
@@ -294,14 +303,14 @@
 	function isFixedByTab(column: FilterColumn): boolean {
 		if (column === 'receiptAt') return filter.ReceiptAtFrom !== undefined || filter.ReceiptAtTo !== undefined;
 		if (column === 'state') return filter.States !== undefined;
-		if (column === 'budgetPot') return filter.BudgetPotId !== undefined;
+		if (column === 'budgetPot') return filter.BudgetPotKey !== undefined;
 		return filter.PaymentType !== undefined;
 	}
 
 	function resetFilter(column: FilterColumn) {
 		if (column === 'receiptAt') receiptAtRange = undefined;
 		else if (column === 'state') states = [];
-		else if (column === 'budgetPot') budgetPotInput = '';
+		else if (column === 'budgetPot') budgetPotKey = '';
 		else paymentTypes = [];
 	}
 
@@ -471,7 +480,12 @@
 			{/if}
 		</div>
 	{:else if column === 'budgetPot'}
-		{receipt.budgetPotId}
+		<!-- Only standard receipts are booked on a pot -->
+		{#if receipt.budgetPot}
+			<span title={receipt.budgetPot.name ?? undefined}>{formatPotKey(receipt.budgetPot.key)}</span>
+		{:else}
+			<span class="text-muted-foreground">–</span>
+		{/if}
 	{:else if column === 'paymentType'}
 		{paymentTypeLabels[receipt.paymentType]}
 	{:else if column === 'amount'}
@@ -531,7 +545,31 @@
 			{/each}
 		</div>
 	{:else if column === 'budgetPot'}
-		<Input bind:value={budgetPotInput} inputmode="numeric" placeholder="Nummer des Topfs" aria-label="Topf" />
+		{#if budgetPotGroups.some((group) => group.pots.length > 0)}
+			<Select.Root type="single" bind:value={budgetPotKey}>
+				<Select.Trigger class="w-full" aria-label="Topf">
+					{#if budgetPotKey}
+						{budgetPotLabel}
+					{:else}
+						<span class="text-muted-foreground">Alle Töpfe</span>
+					{/if}
+				</Select.Trigger>
+				<Select.Content>
+					{#each budgetPotGroups as group (group.key)}
+						{#if group.pots.length > 0}
+							<Select.Group>
+								<Select.GroupHeading>{group.name ?? group.key}</Select.GroupHeading>
+								{#each group.pots as pot (pot.key)}
+									<Select.Item value={pot.key} label={formatPot(pot)} />
+								{/each}
+							</Select.Group>
+						{/if}
+					{/each}
+				</Select.Content>
+			</Select.Root>
+		{:else}
+			<p class="max-w-56 text-sm text-muted-foreground">Der aktuelle Haushaltsplan hat keine Töpfe</p>
+		{/if}
 	{/if}
 {/snippet}
 

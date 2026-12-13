@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import apiClient from '#lib/api/client.js';
 	import type { LoadFunctionResult } from '#lib/api/data-loading.svelte.js';
-	import type { Receipt } from '#lib/api/types.js';
+	import type { BudgetGroup, Receipt } from '#lib/api/types.js';
 
 	async function fetchReceipt(accountingUnitKey: string, fiscalYearKey: string, number: string): LoadFunctionResult<Receipt> {
 		const { data, response } = await apiClient.GET('/api/manage-receipts/get-receipt', {
@@ -30,13 +30,16 @@
 		fiscalYearKey: string;
 		/** Number of the receipt to show, creates a new one if undefined */
 		number?: string;
+		/** Groups of the current budget, their pots can be chosen */
+		budgetPotGroups: BudgetGroup[];
 		/** Changes after the receipt was saved, so it is loaded again */
 		version: number;
 		/** Called after the receipt was saved, with its number */
 		onSaved: (number: string) => void;
 	}
 
-	let { open = $bindable(), accountingUnitKey, fiscalYearKey, number, version, onSaved }: Props = $props();
+	let { open = $bindable(), accountingUnitKey, fiscalYearKey, number, budgetPotGroups, version, onSaved }: Props =
+		$props();
 
 	const receiptLoader = useDataLoader(fetchReceipt, 'Abrechnung konnte nicht geladen werden');
 
@@ -79,7 +82,7 @@
 		</Button>
 
 		{#if !number}
-			<ReceiptForm {accountingUnitKey} {fiscalYearKey} {onSaved} onCancel={() => (open = false)} />
+			<ReceiptForm {accountingUnitKey} {fiscalYearKey} {budgetPotGroups} {onSaved} onCancel={() => (open = false)} />
 		{:else if receiptLoader.error}
 			<h2 id={TITLE_ID} class="px-6 py-4 text-lg font-semibold">Abrechnung {number}</h2>
 			<div class="px-6">
@@ -93,7 +96,14 @@
 			<PageSpinner />
 		{:else}
 			{#key receipt}
-				<ReceiptForm {accountingUnitKey} {fiscalYearKey} {receipt} {onSaved} onCancel={() => (open = false)} />
+				<ReceiptForm
+					{accountingUnitKey}
+					{fiscalYearKey}
+					{receipt}
+					{budgetPotGroups}
+					{onSaved}
+					onCancel={() => (open = false)}
+				/>
 			{/key}
 		{/if}
 	</div>
