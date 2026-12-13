@@ -40,7 +40,7 @@ public class GetReceiptTask(
             PaymentType = receipt.PaymentType,
             Type = receipt.Type,
             Receiver = ReceiptReceiverDto.FromEntity(receipt.Receiver),
-            BudgetPotId = receipt.BudgetPotId,
+            BudgetPotKey = receipt.BudgetPotKey,
             Positions = receipt.Positions!
                 .OrderBy(x => x.CreatedAt)
                 .ThenBy(x => x.Id)

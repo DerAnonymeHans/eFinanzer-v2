@@ -19,6 +19,6 @@ public record CreateReceiptCommand
     /// </summary>
     public ReceiptType Type { get; init; } = ReceiptType.Standard;
     public ReceiptReceiverDto? Receiver { get; init; }
-    public required int BudgetPotId { get; init; }
+    public required string BudgetPotKey { get; init; }
     public required CreateReceiptPosition[] Positions { get; init; }
 }

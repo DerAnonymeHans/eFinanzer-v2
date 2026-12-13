@@ -9,7 +9,7 @@ public static class ReceiptTestData
     /// <summary>
     /// Budget pots of the fiscal years arranged by <see cref="SeedFiscalYears"/>
     /// </summary>
-    public record BudgetPots(int Fsr2026, int Fsr2027, int Stura2026);
+    public record BudgetPots(string Fsr2026, string Fsr2027, string Stura2026);
 
     /// <summary>
     /// Accounting units fsr and stura, fiscal years fsr/2026 (2026-01-01 to 2026-12-31), fsr/2027 and stura/2026, each
@@ -24,13 +24,15 @@ public static class ReceiptTestData
             FiscalYear("fsr", "2027"),
             FiscalYear("stura", "2026"));
 
-        var fsr2026 = BudgetPot("fsr", "2026");
-        var fsr2027 = BudgetPot("fsr", "2027");
-        var stura2026 = BudgetPot("stura", "2026");
-        context.AddRange(fsr2026, fsr2027, stura2026);
+        // Distinct keys, so passing the pot of another fiscal year cannot accidentally hit a pot with the same key
+        var budgetPots = new BudgetPots(Fsr2026: "P26", Fsr2027: "P27", Stura2026: "S26");
+        context.AddRange(
+            BudgetPot("fsr", "2026", budgetPots.Fsr2026),
+            BudgetPot("fsr", "2027", budgetPots.Fsr2027),
+            BudgetPot("stura", "2026", budgetPots.Stura2026));
         await context.SaveChangesAsync(ct);
 
-        return new BudgetPots(fsr2026.Id, fsr2027.Id, stura2026.Id);
+        return budgetPots;
     }
 
     private static FiscalYear FiscalYear(string accountingUnitKey, string key) => new()
@@ -41,31 +43,27 @@ public static class ReceiptTestData
         EndDate = new DateOnly(int.Parse(key), 12, 31),
     };
 
-    private static BudgetPot BudgetPot(string accountingUnitKey, string fiscalYearKey) => new()
+    public static BudgetPot BudgetPot(string accountingUnitKey, string fiscalYearKey, string key) => new()
     {
-        BudgetGroupId = 0,
-        BudgetGroup = new BudgetGroup
-        {
-            BudgetId = 0,
-            Budget = new Budget { AccountingUnitKey = accountingUnitKey, FiscalYearKey = fiscalYearKey },
-        },
+        Key = key,
+        AccountingUnitKey = accountingUnitKey,
+        FiscalYearKey = fiscalYearKey,
     };
 
     /// <summary>
-    /// Receipt with its own new budget pot. The budget of the pot belongs to the fiscal year of the receipt, unless
-    /// <paramref name="budgetFiscalYear"/> names another one, e.g. for tests counting the budgets of a fiscal year.
+    /// Receipt with its own new budget pot in the fiscal year of the receipt. The pot has no budget, so the receipt
+    /// adds no budgets to the fiscal year.
     /// </summary>
-    public static Receipt ReceiptWithBudgetPot(string accountingUnitKey, string fiscalYearKey, string number = "A1A",
-        (string AccountingUnitKey, string FiscalYearKey)? budgetFiscalYear = null)
+    public static Receipt ReceiptWithBudgetPot(string accountingUnitKey, string fiscalYearKey, string number = "A1A")
     {
-        var (budgetAccountingUnitKey, budgetFiscalYearKey) = budgetFiscalYear ?? (accountingUnitKey, fiscalYearKey);
-        return Receipt(number, 0, accountingUnitKey, fiscalYearKey) with
+        var budgetPotKey = $"P{number}";
+        return Receipt(number, budgetPotKey, accountingUnitKey, fiscalYearKey) with
         {
-            BudgetPot = BudgetPot(budgetAccountingUnitKey, budgetFiscalYearKey),
+            BudgetPot = BudgetPot(accountingUnitKey, fiscalYearKey, budgetPotKey),
         };
     }
 
-    public static Receipt Receipt(string number, int budgetPotId, string accountingUnitKey = "fsr",
+    public static Receipt Receipt(string number, string budgetPotKey, string accountingUnitKey = "fsr",
         string fiscalYearKey = "2026", params ReceiptPosition[] positions) => new()
     {
         Number = number,
@@ -76,7 +74,7 @@ public static class ReceiptTestData
         UpdatedAt = new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero),
         ReceiptAt = new DateOnly(2026, 3, 1),
         PaymentType = PaymentType.Bank,
-        BudgetPotId = budgetPotId,
+        BudgetPotKey = budgetPotKey,
         Positions = [.. positions],
     };
 

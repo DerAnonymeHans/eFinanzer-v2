@@ -45,7 +45,7 @@ public record GetReceiptsFilter
     /// </summary>
     public DateTimeOffset? CreatedAtTo { get; init; }
 
-    public int? BudgetPotId { get; init; }
+    public string? BudgetPotKey { get; init; }
 
     /// <summary>
     /// True: receipts with a deposit amount in at least one position, false: receipts without any

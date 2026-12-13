@@ -46,7 +46,7 @@ public class CreateReceiptTask(
             return failedValidation.Error!;
 
         var referenceValidation = await context.ValidateReferences(command.AccountingUnitKey, command.FiscalYearKey,
-            command.ReceiptAt, command.BudgetPotId, ct);
+            command.ReceiptAt, command.BudgetPotKey, ct);
         if (referenceValidation.IsError)
             return referenceValidation.Error;
 
@@ -121,7 +121,7 @@ public class CreateReceiptTask(
             PaymentType = command.PaymentType,
             Type = command.Type,
             Receiver = command.Receiver?.ToEntity(),
-            BudgetPotId = command.BudgetPotId,
+            BudgetPotKey = command.BudgetPotKey,
             Positions = command.Positions
                 .Select(x => new ReceiptPosition
                 {

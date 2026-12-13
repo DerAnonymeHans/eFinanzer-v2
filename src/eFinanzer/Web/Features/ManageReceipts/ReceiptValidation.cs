@@ -127,10 +127,10 @@ public static partial class ReceiptValidation
     }
 
     /// <summary>
-    /// The receipt must lie within its fiscal year and its budget pot must belong to the same fiscal year
+    /// The receipt must lie within its fiscal year and its budget pot must exist in the same fiscal year
     /// </summary>
     public static async Task<Result> ValidateReferences(this EFinanzerDbContext context, string accountingUnitKey,
-        string fiscalYearKey, DateOnly receiptAt, int budgetPotId, CancellationToken ct)
+        string fiscalYearKey, DateOnly receiptAt, string budgetPotKey, CancellationToken ct)
     {
         var fiscalYear = await context.FiscalYears
             .Where(x => x.AccountingUnitKey == accountingUnitKey && x.Key == fiscalYearKey)
@@ -142,15 +142,12 @@ public static partial class ReceiptValidation
         if (receiptAt < fiscalYear.StartDate || receiptAt > fiscalYear.EndDate)
             return new InvalidInputError("ReceiptAt", $"ReceiptAt must be within the fiscal year ({fiscalYear.StartDate:yyyy-MM-dd} to {fiscalYear.EndDate:yyyy-MM-dd})");
 
-        var budget = await context.BudgetPots
-            .Where(x => x.Id == budgetPotId)
-            .Select(x => new { x.BudgetGroup!.Budget!.AccountingUnitKey, x.BudgetGroup.Budget.FiscalYearKey })
-            .FirstOrDefaultAsync(ct);
-        if (budget is null)
-            return new NotFoundError(nameof(BudgetPot), budgetPotId.ToString());
-
-        if (budget.AccountingUnitKey != accountingUnitKey || budget.FiscalYearKey != fiscalYearKey)
-            return new InvalidInputError("BudgetPotId", $"Budget pot {budgetPotId} does not belong to fiscal year '{fiscalYearKey}' of accounting unit '{accountingUnitKey}'");
+        var budgetPotExists = await context.BudgetPots
+            .AnyAsync(x => x.AccountingUnitKey == accountingUnitKey &&
+                           x.FiscalYearKey == fiscalYearKey &&
+                           x.Key == budgetPotKey, ct);
+        if (!budgetPotExists)
+            return new NotFoundError(nameof(BudgetPot), $"{accountingUnitKey}/{fiscalYearKey}/{budgetPotKey}");
 
         return Result.Ok();
     }

@@ -59,7 +59,7 @@ public class GetReceiptsTask(
                 PaymentType = x.PaymentType,
                 Type = x.Type,
                 Receiver = x.Receiver,
-                BudgetPotId = x.BudgetPotId,
+                BudgetPotKey = x.BudgetPotKey,
                 PositionsCount = x.Positions!.Count,
                 TotalAmount = x.Positions!.Sum(p => p.Amount),
                 TotalDepositAmount = x.Positions!.Sum(p => p.DepositAmount),
@@ -91,7 +91,7 @@ public class GetReceiptsTask(
             PaymentType = x.PaymentType,
             Type = x.Type,
             Receiver = ReceiptReceiverDto.FromEntity(x.Receiver),
-            BudgetPotId = x.BudgetPotId,
+            BudgetPotKey = x.BudgetPotKey,
             PositionsCount = x.PositionsCount,
             TotalAmount = x.TotalAmount,
             TotalDepositAmount = x.TotalDepositAmount,
@@ -219,8 +219,8 @@ public class GetReceiptsTask(
             receipts = receipts.Where(x => x.CreatedAt <= to);
         }
 
-        if (filter.BudgetPotId is { } budgetPotId)
-            receipts = receipts.Where(x => x.BudgetPotId == budgetPotId);
+        if (filter.BudgetPotKey is { } budgetPotKey)
+            receipts = receipts.Where(x => x.BudgetPotKey == budgetPotKey);
 
         if (filter.HasDepositAmount is { } hasDepositAmount)
             receipts = receipts.Where(x => x.Positions!.Any(p => p.DepositAmount != 0) == hasDepositAmount);
@@ -286,7 +286,7 @@ public class GetReceiptsTask(
         public required PaymentType PaymentType { get; init; }
         public required ReceiptType Type { get; init; }
         public ReceiptReceiver? Receiver { get; init; }
-        public required int BudgetPotId { get; init; }
+        public required string BudgetPotKey { get; init; }
         public required int PositionsCount { get; init; }
         public required decimal TotalAmount { get; init; }
         public required decimal TotalDepositAmount { get; init; }

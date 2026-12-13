@@ -33,7 +33,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         PaymentType = PaymentType.Cash,
         Type = ReceiptType.Carryover,
         Receiver = new ReceiptReceiverDto { Name = "Müller", Addressline1 = "Straße 1" },
-        BudgetPotId = _budgetPots.Fsr2026,
+        BudgetPotKey = _budgetPots.Fsr2026,
         Positions = _receipt.Positions!
             .Select(x => new UpdateReceiptPosition
             {
@@ -192,14 +192,13 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
     }
 
     [Fact]
-    public async Task Update_BudgetPotOfOtherFiscalYear_ReturnsInvalidInput()
+    public async Task Update_BudgetPotOfOtherFiscalYear_ReturnsNotFound()
     {
         // Act
-        var result = await MyTask.Update(ValidCommand with { BudgetPotId = _budgetPots.Fsr2027 }, CancellationToken.None);
+        var result = await MyTask.Update(ValidCommand with { BudgetPotKey = _budgetPots.Fsr2027 }, CancellationToken.None);
 
         // Assert
-        var error = Assert.IsType<InvalidInputError>(result.Error);
-        Assert.Equal("BudgetPotId", error.Field);
+        Assert.Equal(new NotFoundError(nameof(BudgetPot), $"fsr/2026/{_budgetPots.Fsr2027}"), result.Error);
     }
 
     [Fact]

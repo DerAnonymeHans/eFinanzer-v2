@@ -31,7 +31,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         PaymentType = PaymentType.Cash,
         Type = ReceiptType.BudgetInstallment,
         Receiver = new ReceiptReceiverDto { Name = "Getränke Müller", Iban = "DE89 3704 0044 0532 0130 00" },
-        BudgetPotId = _budgetPots.Fsr2026,
+        BudgetPotKey = _budgetPots.Fsr2026,
         Positions =
         [
             new CreateReceiptPosition { Description = "Sterni Kasten", Amount = -15m, DepositAmount = 4m, State = ReceiptPositionState.Completed },
@@ -66,7 +66,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal("Sommerfest", stored.Description);
         Assert.Equal(PaymentType.Cash, stored.PaymentType);
         Assert.Equal(ReceiptType.BudgetInstallment, stored.Type);
-        Assert.Equal(_budgetPots.Fsr2026, stored.BudgetPotId);
+        Assert.Equal(_budgetPots.Fsr2026, stored.BudgetPotKey);
         // The IBAN is stored without spaces
         Assert.Equal(new ReceiptReceiver { Name = "Getränke Müller", Iban = "DE89370400440532013000" }, stored.Receiver);
 
@@ -129,32 +129,30 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
     public async Task Create_UnknownBudgetPot_ReturnsNotFound()
     {
         // Act
-        var result = await MyTask.Create(ValidCommand with { BudgetPotId = -1 }, CancellationToken.None);
+        var result = await MyTask.Create(ValidCommand with { BudgetPotKey = "XXX" }, CancellationToken.None);
 
         // Assert
-        Assert.Equal(new NotFoundError(nameof(BudgetPot), "-1"), result.Error);
+        Assert.Equal(new NotFoundError(nameof(BudgetPot), "fsr/2026/XXX"), result.Error);
     }
 
     [Fact]
-    public async Task Create_BudgetPotOfOtherFiscalYear_ReturnsInvalidInput()
+    public async Task Create_BudgetPotOfOtherFiscalYear_ReturnsNotFound()
     {
         // Act
-        var result = await MyTask.Create(ValidCommand with { BudgetPotId = _budgetPots.Fsr2027 }, CancellationToken.None);
+        var result = await MyTask.Create(ValidCommand with { BudgetPotKey = _budgetPots.Fsr2027 }, CancellationToken.None);
 
         // Assert
-        var error = Assert.IsType<InvalidInputError>(result.Error);
-        Assert.Equal("BudgetPotId", error.Field);
+        Assert.Equal(new NotFoundError(nameof(BudgetPot), $"fsr/2026/{_budgetPots.Fsr2027}"), result.Error);
     }
 
     [Fact]
-    public async Task Create_BudgetPotOfOtherAccountingUnit_ReturnsInvalidInput()
+    public async Task Create_BudgetPotOfOtherAccountingUnit_ReturnsNotFound()
     {
         // Act
-        var result = await MyTask.Create(ValidCommand with { BudgetPotId = _budgetPots.Stura2026 }, CancellationToken.None);
+        var result = await MyTask.Create(ValidCommand with { BudgetPotKey = _budgetPots.Stura2026 }, CancellationToken.None);
 
         // Assert
-        var error = Assert.IsType<InvalidInputError>(result.Error);
-        Assert.Equal("BudgetPotId", error.Field);
+        Assert.Equal(new NotFoundError(nameof(BudgetPot), $"fsr/2026/{_budgetPots.Stura2026}"), result.Error);
     }
 
     [Theory]

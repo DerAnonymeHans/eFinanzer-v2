@@ -27,7 +27,7 @@ public class UpdateReceiptEndpoint : IEndpoint
         /// </summary>
         public ReceiptType Type { get; init; } = ReceiptType.Standard;
         public ReceiptReceiverDto? Receiver { get; init; }
-        public required int BudgetPotId { get; init; }
+        public required string BudgetPotKey { get; init; }
         /// <inheritdoc cref="UpdateReceiptCommand.Positions"/>
         public required UpdateReceiptPosition[] Positions { get; init; }
     }
@@ -64,7 +64,7 @@ public class UpdateReceiptEndpoint : IEndpoint
             PaymentType = request.PaymentType,
             Type = request.Type,
             Receiver = request.Receiver,
-            BudgetPotId = request.BudgetPotId,
+            BudgetPotKey = request.BudgetPotKey,
             Positions = request.Positions,
         };
 

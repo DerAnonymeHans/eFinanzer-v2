@@ -38,7 +38,8 @@ public record Receipt
 
     public ReceiptReceiver? Receiver { get; set; }
 
-    public required int BudgetPotId { get; set; }
+    [MaxLength(5)]
+    public required string BudgetPotKey { get; set; }
     public BudgetPot? BudgetPot { get; set; }
 
     [MaxLength(10)]

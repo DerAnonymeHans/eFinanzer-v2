@@ -15,7 +15,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
     private static readonly OffsetPagination AllItems = new(100);
 
     private BudgetPots _budgetPots = null!;
-    private int _otherBudgetPotId;
+    private const string OtherBudgetPotKey = "P2";
 
     private GetReceiptsTask MyTask => new(Database.CreateContext());
 
@@ -24,14 +24,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         await base.InitializeAsync();
         _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
 
-        var otherBudgetPot = new BudgetPot
-        {
-            BudgetGroupId = 0,
-            BudgetGroup = new BudgetGroup { BudgetId = 0, Budget = new Budget { AccountingUnitKey = "fsr", FiscalYearKey = "2026" } },
-        };
-        Context.BudgetPots.Add(otherBudgetPot);
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        _otherBudgetPotId = otherBudgetPot.Id;
+        Context.BudgetPots.Add(BudgetPot("fsr", "2026", OtherBudgetPotKey));
 
         Context.Receipts.AddRange(
             Receipt("A1A", _budgetPots.Fsr2026,
@@ -54,7 +47,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
                 Description = "Druckkosten",
                 Receiver = new ReceiptReceiver { Name = "Copyshop" },
             },
-            Receipt("C3C", _otherBudgetPotId) with
+            Receipt("C3C", OtherBudgetPotKey) with
             {
                 ReceiptAt = new DateOnly(2026, 9, 15),
                 CreatedAt = new DateTimeOffset(2026, 9, 15, 10, 0, 0, TimeSpan.Zero),
@@ -264,7 +257,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
     public async Task GetAll_BudgetPotFilter_ReturnsReceiptsOfBudgetPot()
     {
         // Act
-        var numbers = await GetNumbers(new GetReceiptsFilter { BudgetPotId = _otherBudgetPotId });
+        var numbers = await GetNumbers(new GetReceiptsFilter { BudgetPotKey = OtherBudgetPotKey });
 
         // Assert
         Assert.Equal(["C3C"], numbers);

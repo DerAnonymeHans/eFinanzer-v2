@@ -42,7 +42,7 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
         Assert.Equal("Sommerfest", receipt.Description);
         Assert.Equal(ReceiptType.Carryover, receipt.Type);
         Assert.Equal("alice", receipt.CreatorId);
-        Assert.Equal(_budgetPots.Fsr2026, receipt.BudgetPotId);
+        Assert.Equal(_budgetPots.Fsr2026, receipt.BudgetPotKey);
         Assert.Equal(new ReceiptReceiverDto { Name = "Müller", Iban = "DE89370400440532013000" }, receipt.Receiver);
         Assert.Equal(["Bier", "Pfand"], receipt.Positions.Select(x => x.Description));
         Assert.Equal([-15m, 4m], receipt.Positions.Select(x => x.Amount));
