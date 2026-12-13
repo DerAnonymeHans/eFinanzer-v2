@@ -30,9 +30,17 @@ public class DeleteFiscalYearTask(
         if (fiscalYear.HasBookings)
             return new FiscalYearHasBookingsError(key, accountingUnitKey);
 
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+
+        // Pots can outlive the budgets and receipts that used them and would keep the fiscal year from being deleted
+        await context.BudgetPots
+            .Where(x => x.FiscalYearKey == key && x.AccountingUnitKey == accountingUnitKey)
+            .ExecuteDeleteAsync(ct);
         await context.FiscalYears
             .Where(x => x.Key == key && x.AccountingUnitKey == accountingUnitKey)
             .ExecuteDeleteAsync(ct);
+
+        await transaction.CommitAsync(ct);
 
         logger.LogInformation("Deleted fiscal year {FiscalYearKey} of accounting unit {AccountingUnitKey}",
             key, accountingUnitKey);

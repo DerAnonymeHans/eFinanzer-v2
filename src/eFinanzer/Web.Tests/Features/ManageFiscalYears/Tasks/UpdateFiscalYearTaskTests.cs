@@ -229,7 +229,7 @@ public class UpdateFiscalYearTaskTests(DatabaseFixture database) : DatabaseTest(
     public async Task Update_ShortenedWithBudgets_UpdatesFiscalYear()
     {
         // Arrange
-        Context.Budgets.Add(new Budget { AccountingUnitKey = "fsr", FiscalYearKey = "2026" });
+        Context.Budgets.Add(new Budget { Key = Guid.NewGuid().ToString("N")[..10], CreatorId = "alice", AccountingUnitKey = "fsr", FiscalYearKey = "2026" });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act

@@ -123,14 +123,21 @@
 	import ReceiptsTable from './ReceiptsTable.svelte';
 	import TotalAmountCards from './TotalAmountCards.svelte';
 	import { useDataLoader } from '#lib/api/data-loading.svelte.js';
+	import { toPotGroups } from '#lib/texts/budget-pots.js';
+	import { fetchCurrentBudget } from '../haushaltsplan/budget-api.js';
 
 	let { params }: PageProps = $props();
 
+	// Replacing the URL params (filters, tab, receipt) creates a new params object on every navigation. Derived strings
+	// only change with the Haushaltsjahr, so the data is not loaded again for each filter change
+	const accountingUnitKey = $derived(params.accountingUnitKey);
+	const fiscalYearKey = $derived(params.fiscalYearKey);
+
 	const userAccess = useUserAccess();
 	const accountingUnit = $derived(
-		userAccess.value?.accountingUnits.find((unit) => unit.key === params.accountingUnitKey)
+		userAccess.value?.accountingUnits.find((unit) => unit.key === accountingUnitKey)
 	);
-	const fiscalYear = $derived(accountingUnit?.fiscalYears.find((year) => year.key === params.fiscalYearKey));
+	const fiscalYear = $derived(accountingUnit?.fiscalYears.find((year) => year.key === fiscalYearKey));
 
 	/**
 	 * Selected tab in the URL, so reloading and links open it again. The first tab is the default and has no parameter,
@@ -144,8 +151,8 @@
 	$effect(() => {
 		const value = selectedView === DEFAULT_VIEW ? undefined : selectedView;
 		const path = resolve('/haushalte/[accountingUnitKey]/[fiscalYearKey]/abrechnungen', {
-			accountingUnitKey: params.accountingUnitKey,
-			fiscalYearKey: params.fiscalYearKey
+			accountingUnitKey: accountingUnitKey,
+			fiscalYearKey: fiscalYearKey
 		});
 		untrack(() =>
 			replaceUrlParams(path, (urlParams) => {
@@ -167,8 +174,8 @@
 	$effect(() => {
 		const value = panelOpen ? (panelNumber ?? NEW_RECEIPT) : undefined;
 		const path = resolve('/haushalte/[accountingUnitKey]/[fiscalYearKey]/abrechnungen', {
-			accountingUnitKey: params.accountingUnitKey,
-			fiscalYearKey: params.fiscalYearKey
+			accountingUnitKey: accountingUnitKey,
+			fiscalYearKey: fiscalYearKey
 		});
 		untrack(() =>
 			replaceUrlParams(path, (urlParams) => {
@@ -185,14 +192,26 @@
 	// Loads again for another Haushaltsjahr and after a receipt was saved or deleted
 	$effect(() => {
 		void version;
-		void totalsLoader.load(params.accountingUnitKey, params.fiscalYearKey);
+		void totalsLoader.load(accountingUnitKey, fiscalYearKey);
 	});
 
 	/** Kept while loading again after saving, the totals of the previous Haushaltsjahr are never shown */
 	const totals = $derived(
-		totalsLoader.value?.yearKey === `${params.accountingUnitKey}/${params.fiscalYearKey}`
+		totalsLoader.value?.yearKey === `${accountingUnitKey}/${fiscalYearKey}`
 			? totalsLoader.value.totals
 			: undefined
+	);
+
+	// The pots of the current budget are offered in the filter of the Topf column
+	const currentBudgetLoader = useDataLoader(fetchCurrentBudget, 'Der aktuelle Haushaltsplan konnte nicht geladen werden');
+
+	$effect(() => {
+		void currentBudgetLoader.load(accountingUnitKey, fiscalYearKey);
+	});
+
+	/** Empty while loading, if loading failed or if the Haushaltsjahr has no budget yet */
+	const budgetPotGroups = $derived(
+		currentBudgetLoader.value?.fiscalYearKey === fiscalYearKey ? toPotGroups(currentBudgetLoader.value.value) : []
 	);
 
 	function openReceipt(number?: string) {
@@ -218,8 +237,8 @@
 		<div>
 			<h1 class="text-3xl font-semibold tracking-tight">Abrechnungen</h1>
 			<p class="mt-1 text-muted-foreground">
-				Haushalt {accountingUnit?.name ?? params.accountingUnitKey} · Haushaltsjahr {fiscalYear?.name ??
-					params.fiscalYearKey}
+				Haushalt {accountingUnit?.name ?? accountingUnitKey} · Haushaltsjahr {fiscalYear?.name ??
+					fiscalYearKey}
 			</p>
 		</div>
 		<Button onclick={() => openReceipt()}>
@@ -237,20 +256,24 @@
 
 		{#each views as view (view.key)}
 			<Tabs.Content value={view.key} class="flex flex-col gap-4 pt-2">
-				{#if view.columns}
+				<!-- Tabs.Content renders hidden tabs too, each table would load its receipts -->
+				{#if view.key !== selectedView}
+					<!-- Not shown -->
+				{:else if view.columns}
 					<TotalAmountCards
 						cards={view.totalCards}
 						{totals}
 						error={totalsLoader.error}
-						onRetry={() => void totalsLoader.load(params.accountingUnitKey, params.fiscalYearKey)}
+						onRetry={() => void totalsLoader.load(accountingUnitKey, fiscalYearKey)}
 					/>
 					<!-- Starts on the first page again for another Haushaltsjahr -->
-					{#key `${params.accountingUnitKey}/${params.fiscalYearKey}`}
+					{#key `${accountingUnitKey}/${fiscalYearKey}`}
 						<ReceiptsTable
-							accountingUnitKey={params.accountingUnitKey}
-							fiscalYearKey={params.fiscalYearKey}
+							{accountingUnitKey}
+							{fiscalYearKey}
 							columns={view.columns}
 							filter={view.filter}
+							{budgetPotGroups}
 							{version}
 							onSelect={openReceipt}
 							activeNumber={panelOpen ? panelNumber : undefined}
@@ -266,12 +289,13 @@
 </div>
 
 <!-- Recreated for another Haushaltsjahr, so it never shows a receipt of the previous one -->
-{#key `${params.accountingUnitKey}/${params.fiscalYearKey}`}
+{#key `${accountingUnitKey}/${fiscalYearKey}`}
 	<ReceiptPanel
 		bind:open={panelOpen}
-		accountingUnitKey={params.accountingUnitKey}
-		fiscalYearKey={params.fiscalYearKey}
+		{accountingUnitKey}
+		{fiscalYearKey}
 		number={panelNumber}
+		{budgetPotGroups}
 		{version}
 		onSaved={handleSaved}
 	/>

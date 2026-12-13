@@ -16,6 +16,6 @@ public record GetReceiptDto
     public required PaymentType PaymentType { get; init; }
     public required ReceiptType Type { get; init; }
     public ReceiptReceiverDto? Receiver { get; init; }
-    public required int BudgetPotId { get; init; }
+    public required ReceiptBudgetPotDto BudgetPot { get; init; }
     public required ReceiptPositionDto[] Positions { get; init; }
 }

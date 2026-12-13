@@ -3,13 +3,15 @@
 		key: string;
 		label: string;
 		/** Page of the entry in the selected Haushaltsjahr, entries without one are not routed yet */
-		route?: '/haushalte/[accountingUnitKey]/[fiscalYearKey]/abrechnungen';
+		route?:
+			| '/haushalte/[accountingUnitKey]/[fiscalYearKey]/abrechnungen'
+			| '/haushalte/[accountingUnitKey]/[fiscalYearKey]/haushaltsplan';
 	}
 
 	export const navItems: NavItem[] = [
 		{ key: 'uebersicht', label: 'Übersicht' },
 		{ key: 'abrechnungen', label: 'Abrechnungen', route: '/haushalte/[accountingUnitKey]/[fiscalYearKey]/abrechnungen' },
-		{ key: 'haushaltsplan', label: 'Haushaltsplan' }
+		{ key: 'haushaltsplan', label: 'Haushaltsplan', route: '/haushalte/[accountingUnitKey]/[fiscalYearKey]/haushaltsplan' }
 	];
 </script>
 

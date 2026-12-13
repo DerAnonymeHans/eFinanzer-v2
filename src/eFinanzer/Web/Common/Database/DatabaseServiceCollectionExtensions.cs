@@ -14,6 +14,7 @@ public static class DatabaseServiceCollectionExtensions
         services.AddDbContext<EFinanzerDbContext>(options => options
             .UseNpgsql(connectionString, npgsql => npgsql
                 // Registers the enums with the Npgsql data source and creates them as postgres enum types
+                .MapEnum<BudgetPotType>("budget_pot_type")
                 .MapEnum<PaymentType>("payment_type")
                 .MapEnum<ReceiptPositionState>("receipt_position_state")
                 .MapEnum<ReceiptType>("receipt_type")

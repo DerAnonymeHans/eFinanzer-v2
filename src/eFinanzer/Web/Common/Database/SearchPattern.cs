@@ -1,4 +1,4 @@
-namespace eFinanzer.Features.ManageReceipts;
+namespace eFinanzer.Common.Database;
 
 /// <summary>
 /// Patterns for case-insensitive substring searches with <c>EF.Functions.ILike</c>
