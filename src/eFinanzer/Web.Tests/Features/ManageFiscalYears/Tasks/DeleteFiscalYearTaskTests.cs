@@ -65,8 +65,8 @@ public class DeleteFiscalYearTaskTests(DatabaseFixture database) : DatabaseTest(
     public async Task Delete_FiscalYearWithReceipts_ReturnsConflictAndKeepsFiscalYear()
     {
         // Arrange
-        // The budget pot belongs to another fiscal year, so only the receipt keeps this one
-        Context.Receipts.Add(ReceiptWithBudgetPot("fsr", "2026", budgetFiscalYear: ("fsr", "2027")));
+        // The budget pot has no budget, so only the receipt keeps this fiscal year
+        Context.Receipts.Add(ReceiptWithBudgetPot("fsr", "2026"));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
@@ -82,7 +82,7 @@ public class DeleteFiscalYearTaskTests(DatabaseFixture database) : DatabaseTest(
     public async Task Delete_FiscalYearWithBudgets_ReturnsConflictAndKeepsFiscalYear()
     {
         // Arrange
-        Context.Budgets.Add(new Budget { AccountingUnitKey = "fsr", FiscalYearKey = "2026" });
+        Context.Budgets.Add(new Budget { Key = Guid.NewGuid().ToString("N")[..10], CreatorId = "alice", AccountingUnitKey = "fsr", FiscalYearKey = "2026" });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
@@ -98,7 +98,7 @@ public class DeleteFiscalYearTaskTests(DatabaseFixture database) : DatabaseTest(
     public async Task Delete_OtherUnitHasBudgetsForSameKey_DeletesFiscalYear()
     {
         // Arrange
-        Context.Budgets.Add(new Budget { AccountingUnitKey = "stura", FiscalYearKey = "2026" });
+        Context.Budgets.Add(new Budget { Key = Guid.NewGuid().ToString("N")[..10], CreatorId = "alice", AccountingUnitKey = "stura", FiscalYearKey = "2026" });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
@@ -106,6 +106,21 @@ public class DeleteFiscalYearTaskTests(DatabaseFixture database) : DatabaseTest(
 
         // Assert
         Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public async Task Delete_FiscalYearWithOnlyBudgetPots_DeletesFiscalYearAndPots()
+    {
+        // Arrange
+        Context.BudgetPots.Add(BudgetPot("fsr", "2026", "P1"));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Delete("fsr", "2026", CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.False(await Context.BudgetPots.AnyAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

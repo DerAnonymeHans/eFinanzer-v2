@@ -36,6 +36,25 @@ public static class GroupRules
         .. ViewReceiptsAccountingUnitRoles.Select(role => KeycloakGroups.GetAccountingUnitRoleGroup(accountingUnitKey, role))
     ];
 
+    private static readonly AccountingUnitRole[] ViewBudgetsAccountingUnitRoles = Enum.GetValues<AccountingUnitRole>();
+    public static IReadOnlyList<string> GetViewBudgetsGroups(string accountingUnitKey) =>
+    [
+        .. AdministrationGroups,
+        .. ViewBudgetsAccountingUnitRoles.Select(role => KeycloakGroups.GetAccountingUnitRoleGroup(accountingUnitKey, role))
+    ];
+
+    private static readonly AccountingUnitRole[] ManageBudgetsAccountingUnitRoles = [AccountingUnitRole.FinanceOfficer];
+    private static readonly string[] ManageBudgetsGroups =
+    [
+        KeycloakGroups.GetAdministrationRoleGroup(AdministrationRole.FinanceAdministrator),
+        KeycloakGroups.GetAdministrationRoleGroup(AdministrationRole.HeadFinanceOfficer),
+    ];
+    public static IReadOnlyList<string> GetManageBudgetsGroups(string accountingUnitKey) =>
+    [
+        .. ManageBudgetsGroups,
+        .. ManageBudgetsAccountingUnitRoles.Select(role => KeycloakGroups.GetAccountingUnitRoleGroup(accountingUnitKey, role))
+    ];
+
     private static readonly AccountingUnitRole[] ManageReceiptsAccountingUnitRoles = [AccountingUnitRole.FinanceOfficer, AccountingUnitRole.Treasurer];
     private static readonly string[] ManageReceiptsGroups =
     [
