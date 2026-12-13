@@ -12,7 +12,7 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
 {
     private BudgetPots _budgetPots = null!;
 
-    private GetReceiptTask MyTask => new(Database.CreateContext());
+    private GetReceiptTask MyTask => new(Database.CreateContext(), new FixedTimeProvider());
 
     public override async ValueTask InitializeAsync()
     {
@@ -29,6 +29,65 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
+    private Budget BudgetWithPot(string key, string potName, DateOnly validFrom, bool approved, int createdDaysAgo) => new()
+    {
+        Key = key,
+        AccountingUnitKey = "fsr",
+        FiscalYearKey = "2026",
+        CreatorId = "alice",
+        CreatedAt = FixedTimeProvider.DefaultNow.AddDays(-createdDaysAgo),
+        ValidFrom = validFrom,
+        ApprovedAt = approved ? FixedTimeProvider.DefaultNow : null,
+        Groups =
+        [
+            new BudgetGroup
+            {
+                Key = "G1",
+                BudgetId = 0,
+                PotVersions =
+                [
+                    new BudgetPotVersion
+                    {
+                        BudgetPotKey = _budgetPots.Fsr2026, AccountingUnitKey = "fsr", FiscalYearKey = "2026",
+                        Name = potName, BudgetGroupId = 0,
+                    },
+                ],
+            },
+        ],
+    };
+
+    [Fact]
+    public async Task Get_PotInCurrentAndNewerDraftBudget_ReturnsNameOfCurrentBudget()
+    {
+        // Arrange
+        Context.Budgets.AddRange(
+            BudgetWithPot("HH26", "Büro", new DateOnly(2026, 1, 1), approved: true, createdDaysAgo: 30),
+            BudgetWithPot("DRAFT", "Büromaterial", new DateOnly(2026, 11, 1), approved: false, createdDaysAgo: 1));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Get("fsr", "2026", "A1B", CancellationToken.None);
+
+        // Assert
+        Assert.Equal(new ReceiptBudgetPotDto { Key = _budgetPots.Fsr2026, Name = "Büro" }, result.Value.BudgetPot);
+    }
+
+    [Fact]
+    public async Task Get_PotOnlyInDraftBudgets_ReturnsNameOfLatestCreatedBudget()
+    {
+        // Arrange
+        Context.Budgets.AddRange(
+            BudgetWithPot("OLD", "Alt", new DateOnly(2026, 1, 1), approved: false, createdDaysAgo: 30),
+            BudgetWithPot("NEW", "Neu", new DateOnly(2026, 1, 1), approved: false, createdDaysAgo: 1));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Get("fsr", "2026", "A1B", CancellationToken.None);
+
+        // Assert
+        Assert.Equal("Neu", result.Value.BudgetPot.Name);
+    }
+
     [Fact]
     public async Task Get_ExistingReceipt_ReturnsReceiptWithPositions()
     {
@@ -42,7 +101,9 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
         Assert.Equal("Sommerfest", receipt.Description);
         Assert.Equal(ReceiptType.Carryover, receipt.Type);
         Assert.Equal("alice", receipt.CreatorId);
-        Assert.Equal(_budgetPots.Fsr2026, receipt.BudgetPotKey);
+        Assert.Equal(_budgetPots.Fsr2026, receipt.BudgetPot.Key);
+        // No budget contains the pot
+        Assert.Null(receipt.BudgetPot.Name);
         Assert.Equal(new ReceiptReceiverDto { Name = "Müller", Iban = "DE89370400440532013000" }, receipt.Receiver);
         Assert.Equal(["Bier", "Pfand"], receipt.Positions.Select(x => x.Description));
         Assert.Equal([-15m, 4m], receipt.Positions.Select(x => x.Amount));

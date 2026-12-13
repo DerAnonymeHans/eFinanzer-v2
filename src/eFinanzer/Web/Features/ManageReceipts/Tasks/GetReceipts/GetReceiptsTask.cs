@@ -4,6 +4,7 @@ using eFinanzer.Common.Models;
 using eFinanzer.Common.Pagination;
 using eFinanzer.Common.Pagination.Errors;
 using eFinanzer.Common.Results.Errors;
+using eFinanzer.Features.ManageBudgets;
 using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts.Models;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,8 @@ public interface IGetReceiptsTask
 }
 
 public class GetReceiptsTask(
-    EFinanzerDbContext context
+    EFinanzerDbContext context,
+    TimeProvider timeProvider
     ) : IGetReceiptsTask
 {
     internal const int MaxPageSize = 100;
@@ -78,6 +80,10 @@ public class GetReceiptsTask(
             filter.RunningTotalStates ?? [],
             page.Items.Select(x => x.Number).ToList(), ct);
 
+        var potNames = await context.GetBudgetPotNames(accountingUnitKey, fiscalYearKey,
+            page.Items.Select(x => x.BudgetPotKey).OfType<string>().Distinct().ToList(),
+            DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime), ct);
+
         return page.Select(x => new GetReceiptListDto
         {
             Number = x.Number,
@@ -91,7 +97,9 @@ public class GetReceiptsTask(
             PaymentType = x.PaymentType,
             Type = x.Type,
             Receiver = ReceiptReceiverDto.FromEntity(x.Receiver),
-            BudgetPotKey = x.BudgetPotKey,
+            BudgetPot = x.BudgetPotKey is { } budgetPotKey
+                ? new ReceiptBudgetPotDto { Key = budgetPotKey, Name = potNames.GetValueOrDefault(budgetPotKey) }
+                : null,
             PositionsCount = x.PositionsCount,
             TotalAmount = x.TotalAmount,
             TotalDepositAmount = x.TotalDepositAmount,
@@ -286,7 +294,7 @@ public class GetReceiptsTask(
         public required PaymentType PaymentType { get; init; }
         public required ReceiptType Type { get; init; }
         public ReceiptReceiver? Receiver { get; init; }
-        public required string BudgetPotKey { get; init; }
+        public string? BudgetPotKey { get; init; }
         public required int PositionsCount { get; init; }
         public required decimal TotalAmount { get; init; }
         public required decimal TotalDepositAmount { get; init; }

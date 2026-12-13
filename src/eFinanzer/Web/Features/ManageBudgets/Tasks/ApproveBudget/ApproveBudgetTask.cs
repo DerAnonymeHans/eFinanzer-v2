@@ -16,6 +16,11 @@ public interface IApproveBudgetTask
     Task<Result> Approve(ApproveBudgetCommand command, CancellationToken ct);
 
     /// <summary>
+    /// Withdraws the approval of a budget, so it can be changed again and no longer counts as current budget
+    /// </summary>
+    Task<Result> Unapprove(string accountingUnitKey, string fiscalYearKey, string key, CancellationToken ct);
+
+    /// <summary>
     /// Checks whether a budget could be approved. A budget is valid if
     /// <list type="bullet">
     /// <item>its <see cref="Budget.ValidFrom"/> is today or later,</item>
@@ -56,6 +61,29 @@ public class ApproveBudgetTask(
 
         logger.LogInformation("Approved budget {BudgetKey} in fiscal year {FiscalYearKey} of accounting unit {AccountingUnitKey}",
             command.Key, command.FiscalYearKey, command.AccountingUnitKey);
+        return Result.Ok();
+    }
+
+    public async Task<Result> Unapprove(string accountingUnitKey, string fiscalYearKey, string key, CancellationToken ct)
+    {
+        var budget = await context.Budgets
+            .AsTracking()
+            .FirstOrDefaultAsync(x => x.AccountingUnitKey == accountingUnitKey &&
+                                      x.FiscalYearKey == fiscalYearKey &&
+                                      x.Key == key, ct);
+        if (budget is null)
+            return new NotFoundError(nameof(Budget), $"{accountingUnitKey}/{fiscalYearKey}/{key}");
+
+        if (budget.ApprovedAt is null)
+            return new BudgetNotApprovedError(key, accountingUnitKey, fiscalYearKey);
+
+        budget.SetApprovedBy = null;
+        budget.ApprovedAt = null;
+        budget.ApprovalComment = null;
+        await context.SaveChangesAsync(ct);
+
+        logger.LogInformation("Unapproved budget {BudgetKey} in fiscal year {FiscalYearKey} of accounting unit {AccountingUnitKey}",
+            key, fiscalYearKey, accountingUnitKey);
         return Result.Ok();
     }
 

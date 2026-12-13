@@ -16,7 +16,10 @@ public record GetReceiptListDto
     public required PaymentType PaymentType { get; init; }
     public required ReceiptType Type { get; init; }
     public ReceiptReceiverDto? Receiver { get; init; }
-    public required string BudgetPotKey { get; init; }
+    /// <summary>
+    /// Null for CarryOver and BudgetInstallment receipts
+    /// </summary>
+    public ReceiptBudgetPotDto? BudgetPot { get; init; }
     public required int PositionsCount { get; init; }
     /// <summary>
     /// Sum of the amounts of all positions

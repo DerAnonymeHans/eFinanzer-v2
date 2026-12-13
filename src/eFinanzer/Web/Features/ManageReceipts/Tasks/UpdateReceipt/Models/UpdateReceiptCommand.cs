@@ -20,6 +20,9 @@ public record UpdateReceiptCommand
     /// </summary>
     public ReceiptType Type { get; init; } = ReceiptType.Standard;
     public ReceiptReceiverDto? Receiver { get; init; }
-    public required string BudgetPotKey { get; init; }
+    /// <summary>
+    /// Required for Standard receipts, must be null for Carryover and BudgetInstallment receipts
+    /// </summary>
+    public string? BudgetPotKey { get; init; }
     public required UpdateReceiptPosition[] Positions { get; init; }
 }

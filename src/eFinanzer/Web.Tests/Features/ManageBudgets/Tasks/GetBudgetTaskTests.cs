@@ -1,4 +1,6 @@
+using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Models;
+using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageBudgets.Models;
 using eFinanzer.Features.ManageBudgets.Tasks.CreateBudget;
 using eFinanzer.Features.ManageBudgets.Tasks.CreateBudget.Models;
@@ -78,5 +80,86 @@ public class GetBudgetTaskTests(DatabaseFixture database) : DatabaseTest(databas
         Assert.Equal(0m, buero.PayableBalance);
         Assert.Equal(0m, buero.CompletedBalance);
         Assert.Equal(700m, result.Value.ExpectedAmount);
+    }
+
+    // FixedTimeProvider.DefaultNow is 2026-10-19
+    private static Budget Budget(string key, DateOnly validFrom, bool approved, string fiscalYearKey = "2026") => new()
+    {
+        Key = key,
+        AccountingUnitKey = "fsr",
+        FiscalYearKey = fiscalYearKey,
+        CreatorId = "alice",
+        CreatedAt = FixedTimeProvider.DefaultNow,
+        ValidFrom = validFrom,
+        ApprovedAt = approved ? FixedTimeProvider.DefaultNow : null,
+        SetApprovedBy = approved ? "bob" : null,
+    };
+
+    [Fact]
+    public async Task GetCurrent_ApprovedAndUnapprovedBudgets_ReturnsLatestStartedApprovedBudget()
+    {
+        // Arrange
+        Context.Budgets.AddRange(
+            Budget("OLD", new DateOnly(2026, 1, 1), approved: true),
+            Budget("APPR", new DateOnly(2026, 3, 1), approved: true),
+            // Started later, but not approved
+            Budget("DRAFT", new DateOnly(2026, 9, 1), approved: false),
+            // Approved, but not started yet
+            Budget("NEXT", new DateOnly(2026, 12, 1), approved: true));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.GetCurrent("fsr", "2026", CancellationToken.None);
+
+        // Assert
+        Assert.Equal("APPR", result.Value.Key);
+    }
+
+    [Fact]
+    public async Task GetCurrent_FiscalYearNotStarted_ReturnsApprovedBudgetStartingWithFiscalYear()
+    {
+        // Arrange
+        // Fiscal year 2027 starts 2027-01-01, after today
+        Context.Budgets.AddRange(
+            Budget("HH27", new DateOnly(2027, 1, 1), approved: true, fiscalYearKey: "2027"),
+            // Starts later in the fiscal year, so it is not current yet
+            Budget("NT27", new DateOnly(2027, 3, 1), approved: true, fiscalYearKey: "2027"),
+            // Starts with the fiscal year, but not approved
+            Budget("DRAFT", new DateOnly(2027, 1, 1), approved: false, fiscalYearKey: "2027"));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.GetCurrent("fsr", "2027", CancellationToken.None);
+
+        // Assert
+        Assert.Equal("HH27", result.Value.Key);
+    }
+
+    [Fact]
+    public async Task GetCurrent_FiscalYearNotStartedWithoutBudgetAtStart_ReturnsNotFound()
+    {
+        // Arrange
+        Context.Budgets.Add(Budget("NT27", new DateOnly(2027, 3, 1), approved: true, fiscalYearKey: "2027"));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.GetCurrent("fsr", "2027", CancellationToken.None);
+
+        // Assert
+        Assert.Equal(new NotFoundError(nameof(Budget), "fsr/2027/current"), result.Error);
+    }
+
+    [Fact]
+    public async Task GetCurrent_OnlyUnapprovedBudgets_ReturnsNotFound()
+    {
+        // Arrange
+        Context.Budgets.Add(Budget("DRAFT", new DateOnly(2026, 3, 1), approved: false));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.GetCurrent("fsr", "2026", CancellationToken.None);
+
+        // Assert
+        Assert.Equal(new NotFoundError(nameof(Budget), "fsr/2026/current"), result.Error);
     }
 }

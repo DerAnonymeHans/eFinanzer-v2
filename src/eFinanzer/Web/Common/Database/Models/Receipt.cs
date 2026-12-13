@@ -38,8 +38,11 @@ public record Receipt
 
     public ReceiptReceiver? Receiver { get; set; }
 
+    /// <summary>
+    /// Null for CarryOver and BudgetInstallment receipts
+    /// </summary>
     [MaxLength(5)]
-    public required string BudgetPotKey { get; set; }
+    public string? BudgetPotKey { get; set; }
     public BudgetPot? BudgetPot { get; set; }
 
     [MaxLength(10)]

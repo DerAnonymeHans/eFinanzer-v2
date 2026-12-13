@@ -242,4 +242,41 @@ public class ApproveBudgetTaskTests(DatabaseFixture database) : DatabaseTest(dat
         // Assert
         Assert.Equal(new NotFoundError(nameof(Budget), "fsr/2027/HH26"), result.Error);
     }
+
+    [Fact]
+    public async Task Unapprove_ApprovedBudget_RemovesApproval()
+    {
+        // Arrange
+        Assert.True((await MyTask.Approve(ValidCommand, CancellationToken.None)).IsSuccess);
+
+        // Act
+        var result = await MyTask.Unapprove("fsr", "2026", "HH26", CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var budget = await LoadBudget();
+        Assert.Null(budget.ApprovedAt);
+        Assert.Null(budget.SetApprovedBy);
+        Assert.Null(budget.ApprovalComment);
+    }
+
+    [Fact]
+    public async Task Unapprove_UnapprovedBudget_ReturnsConflict()
+    {
+        // Act
+        var result = await MyTask.Unapprove("fsr", "2026", "HH26", CancellationToken.None);
+
+        // Assert
+        Assert.Equal(new BudgetNotApprovedError("HH26", "fsr", "2026"), result.Error);
+    }
+
+    [Fact]
+    public async Task Unapprove_UnknownBudget_ReturnsNotFound()
+    {
+        // Act
+        var result = await MyTask.Unapprove("fsr", "2026", "NOPE", CancellationToken.None);
+
+        // Assert
+        Assert.Equal(new NotFoundError(nameof(Budget), "fsr/2026/NOPE"), result.Error);
+    }
 }

@@ -29,7 +29,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         ReceiptAt = new DateOnly(2026, 7, 20),
         Description = "Sommerfest",
         PaymentType = PaymentType.Cash,
-        Type = ReceiptType.BudgetInstallment,
+        Type = ReceiptType.Standard,
         Receiver = new ReceiptReceiverDto { Name = "Getränke Müller", Iban = "DE89 3704 0044 0532 0130 00" },
         BudgetPotKey = _budgetPots.Fsr2026,
         Positions =
@@ -65,7 +65,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal(new DateOnly(2026, 7, 20), stored.ReceiptAt);
         Assert.Equal("Sommerfest", stored.Description);
         Assert.Equal(PaymentType.Cash, stored.PaymentType);
-        Assert.Equal(ReceiptType.BudgetInstallment, stored.Type);
+        Assert.Equal(ReceiptType.Standard, stored.Type);
         Assert.Equal(_budgetPots.Fsr2026, stored.BudgetPotKey);
         // The IBAN is stored without spaces
         Assert.Equal(new ReceiptReceiver { Name = "Getränke Müller", Iban = "DE89370400440532013000" }, stored.Receiver);
@@ -153,6 +153,49 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
 
         // Assert
         Assert.Equal(new NotFoundError(nameof(BudgetPot), $"fsr/2026/{_budgetPots.Stura2026}"), result.Error);
+    }
+
+    [Theory]
+    [InlineData(ReceiptType.Carryover)]
+    [InlineData(ReceiptType.BudgetInstallment)]
+    public async Task Create_TypeWithoutBudgetPot_StoresReceiptWithoutBudgetPot(ReceiptType type)
+    {
+        // Act
+        var result = await MyTask.Create(ValidCommand with { Type = type, BudgetPotKey = null }, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var stored = await Context.Receipts.SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(type, stored.Type);
+        Assert.Null(stored.BudgetPotKey);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public async Task Create_StandardWithoutBudgetPot_ReturnsInvalidInput(string? budgetPotKey)
+    {
+        // Act
+        var result = await MyTask.Create(ValidCommand with { BudgetPotKey = budgetPotKey }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("BudgetPotKey", error.Field);
+        Assert.False(await Context.Receipts.AnyAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(ReceiptType.Carryover)]
+    [InlineData(ReceiptType.BudgetInstallment)]
+    public async Task Create_TypeWithoutBudgetPotButBudgetPotGiven_ReturnsInvalidInput(ReceiptType type)
+    {
+        // Act
+        var result = await MyTask.Create(ValidCommand with { Type = type }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("BudgetPotKey", error.Field);
+        Assert.False(await Context.Receipts.AnyAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]

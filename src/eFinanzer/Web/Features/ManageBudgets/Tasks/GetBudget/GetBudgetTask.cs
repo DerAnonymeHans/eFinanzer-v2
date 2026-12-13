@@ -43,14 +43,7 @@ public class GetBudgetTask(
             return new NotFoundError(nameof(FiscalYear), $"{accountingUnitKey}/{fiscalYearKey}");
 
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
-        var budget = await context.Budgets
-            .Where(x => x.AccountingUnitKey == accountingUnitKey &&
-                        x.FiscalYearKey == fiscalYearKey &&
-                        x.ValidFrom != null &&
-                        x.ValidFrom <= today)
-            .OrderByDescending(x => x.ValidFrom)
-            .ThenByDescending(x => x.CreatedAt)
-            .ThenBy(x => x.Key)
+        var budget = await context.GetCurrentBudgets(accountingUnitKey, fiscalYearKey, today)
             .FirstOrDefaultAsync(ct);
         if (budget is null)
             return new NotFoundError(nameof(Budget), $"{accountingUnitKey}/{fiscalYearKey}/current");

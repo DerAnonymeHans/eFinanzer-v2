@@ -67,6 +67,22 @@ public static partial class ReceiptValidation
         return Result.Ok();
     }
 
+    /// <summary>
+    /// Standard receipts are booked on a budget pot, Carryover and BudgetInstallment receipts are not
+    /// </summary>
+    public static Result ValidateBudgetPot(ReceiptType type, string? budgetPotKey)
+    {
+        var requiresBudgetPot = type == ReceiptType.Standard;
+
+        if (requiresBudgetPot && string.IsNullOrWhiteSpace(budgetPotKey))
+            return new InvalidInputError("BudgetPotKey", $"BudgetPotKey is required for {type} receipts");
+
+        if (!requiresBudgetPot && budgetPotKey is not null)
+            return new InvalidInputError("BudgetPotKey", $"BudgetPotKey must not be set for {type} receipts");
+
+        return Result.Ok();
+    }
+
     public static Result ValidateReceiver(ReceiptReceiverDto? receiver)
     {
         if (receiver is null)
@@ -127,10 +143,10 @@ public static partial class ReceiptValidation
     }
 
     /// <summary>
-    /// The receipt must lie within its fiscal year and its budget pot must exist in the same fiscal year
+    /// The receipt must lie within its fiscal year and its budget pot, if any, must exist in the same fiscal year
     /// </summary>
     public static async Task<Result> ValidateReferences(this EFinanzerDbContext context, string accountingUnitKey,
-        string fiscalYearKey, DateOnly receiptAt, string budgetPotKey, CancellationToken ct)
+        string fiscalYearKey, DateOnly receiptAt, string? budgetPotKey, CancellationToken ct)
     {
         var fiscalYear = await context.FiscalYears
             .Where(x => x.AccountingUnitKey == accountingUnitKey && x.Key == fiscalYearKey)
@@ -141,6 +157,9 @@ public static partial class ReceiptValidation
 
         if (receiptAt < fiscalYear.StartDate || receiptAt > fiscalYear.EndDate)
             return new InvalidInputError("ReceiptAt", $"ReceiptAt must be within the fiscal year ({fiscalYear.StartDate:yyyy-MM-dd} to {fiscalYear.EndDate:yyyy-MM-dd})");
+
+        if (budgetPotKey is null)
+            return Result.Ok();
 
         var budgetPotExists = await context.BudgetPots
             .AnyAsync(x => x.AccountingUnitKey == accountingUnitKey &&

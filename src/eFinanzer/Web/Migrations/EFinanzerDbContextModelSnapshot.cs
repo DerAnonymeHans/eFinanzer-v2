@@ -244,7 +244,6 @@ namespace eFinanzer.Migrations
                         .HasColumnType("character varying(10)");
 
                     b.Property<string>("BudgetPotKey")
-                        .IsRequired()
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");
 
@@ -511,8 +510,7 @@ namespace eFinanzer.Migrations
                     b.HasOne("eFinanzer.Common.Database.Models.BudgetPot", "BudgetPot")
                         .WithMany("Receipts")
                         .HasForeignKey("AccountingUnitKey", "FiscalYearKey", "BudgetPotKey")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("AccountingUnit");
 
