@@ -14,6 +14,14 @@ vi.mock('#lib/api/client.js', () => ({
 }));
 const api = apiClient as unknown as Record<'GET' | 'POST', Mock>;
 
+// The page is rendered outside of a SvelteKit app, so the current page is set by the tests
+const appState = vi.hoisted(() => ({
+	page: {
+		url: new URL('http://localhost/haushalte/fsr-dit/2027/haushaltsplan/erstellen')
+	}
+}));
+vi.mock('$app/state', () => appState);
+
 const fiscalYear = {
 	key: '2027',
 	name: 'HJ 2027',
@@ -47,7 +55,8 @@ function listItem(fiscalYearKey: string, key: string, title: string | null): Bud
 		title,
 		creatorId: 'mmuster',
 		createdAt: '2026-11-01T10:00:00Z',
-		expectedAmount: 700
+		totalIncome: 700,
+		totalExpenditure: 700
 	};
 }
 
@@ -61,15 +70,30 @@ function template(fiscalYearKey: string, key: string): Budget {
 		...listItem(fiscalYearKey, key, 'Vorlage'),
 		description: 'Beschlossen im StuRa',
 		validFrom: '2026-01-01',
-		groups: [
+		incomeGroups: [
+			{
+				key: 'G0000',
+				pots: [
+					{ key: 'Ueber', name: 'Übertrag', amount: 0, plannedBalance: 0, payableBalance: 0, completedBalance: 0 },
+					{
+						key: 'HRate',
+						name: 'Haushaltsrate',
+						amount: 700,
+						plannedBalance: 350,
+						payableBalance: 350,
+						completedBalance: 350
+					}
+				]
+			}
+		],
+		expenditureGroups: [
 			{
 				key: 'G0000',
 				pots: [
 					{
 						key: 'BUER',
 						name: 'Büro',
-						expenditureAmount: 200,
-						isDefault: false,
+						amount: 200,
 						plannedBalance: -50,
 						payableBalance: 0,
 						completedBalance: 0
@@ -83,8 +107,7 @@ function template(fiscalYearKey: string, key: string): Budget {
 					{
 						key: 'SOMM',
 						name: 'Sommerfest',
-						expenditureAmount: 500,
-						isDefault: true,
+						amount: 500,
 						plannedBalance: 0,
 						payableBalance: 0,
 						completedBalance: 0
@@ -114,6 +137,7 @@ beforeEach(async () => {
 	vi.mocked(goto).mockClear();
 	confirmState.open = false;
 	api.POST.mockReset();
+	appState.page.url = new URL('http://localhost/haushalte/fsr-dit/2027/haushaltsplan/erstellen');
 	api.GET.mockImplementation((path: string, options: { params: { query: Record<string, string> } }) => {
 		const query = options.params.query;
 		if (path === '/api/manage-budgets/list-budgets') {
@@ -126,23 +150,27 @@ beforeEach(async () => {
 	await page.viewport(1280, 800);
 });
 
+/** The tables of both sides have the same buttons */
+const expenditure = page.getByRole('region', { name: 'Ausgaben' });
+
 async function fillBudget() {
 	await userEvent.type(page.getByLabelText('Schlüssel', { exact: true }), 'HP2027');
-	await userEvent.type(page.getByLabelText('Gesamtbetrag'), '700');
+	// The income pots every budget has are there already
+	await userEvent.type(page.getByLabelText('Betrag von Einnahme 2'), '700');
 	// The first pot has no group
-	await userEvent.type(page.getByLabelText('Schlüssel von Topf 1', { exact: true }), 'BUER');
-	await userEvent.type(page.getByLabelText('Name von Topf 1', { exact: true }), 'Büro');
-	await userEvent.type(page.getByLabelText('Ausgaben von Topf 1', { exact: true }), '100');
+	await userEvent.type(page.getByLabelText('Schlüssel von Ausgabe 1', { exact: true }), 'BUER');
+	await userEvent.type(page.getByLabelText('Name von Ausgabe 1', { exact: true }), 'Büro');
+	await userEvent.type(page.getByLabelText('Betrag von Ausgabe 1', { exact: true }), '100');
 
-	await page.getByRole('button', { name: 'Gruppe hinzufügen', exact: true }).click();
+	await expenditure.getByRole('button', { name: 'Gruppe hinzufügen', exact: true }).click();
 	await userEvent.fill(page.getByLabelText('Schlüssel der Gruppe 1'), 'VER');
 	await userEvent.type(page.getByLabelText('Name der Gruppe 1'), 'Veranstaltungen');
-	await userEvent.type(page.getByLabelText('Schlüssel von Topf 1 der Gruppe 1'), 'SOMM');
-	await userEvent.type(page.getByLabelText('Name von Topf 1 der Gruppe 1'), 'Sommerfest');
-	await userEvent.type(page.getByLabelText('Ausgaben von Topf 1 der Gruppe 1'), '400');
-	await page.getByRole('button', { name: 'Topf zur Gruppe 1 hinzufügen' }).click();
-	await userEvent.type(page.getByLabelText('Schlüssel von Topf 2 der Gruppe 1'), 'WEIH');
-	await userEvent.type(page.getByLabelText('Ausgaben von Topf 2 der Gruppe 1'), '200');
+	await userEvent.type(page.getByLabelText('Schlüssel von Ausgabe 1 der Gruppe 1'), 'SOMM');
+	await userEvent.type(page.getByLabelText('Name von Ausgabe 1 der Gruppe 1'), 'Sommerfest');
+	await userEvent.type(page.getByLabelText('Betrag von Ausgabe 1 der Gruppe 1'), '400');
+	await page.getByRole('button', { name: 'Ausgabe zur Gruppe 1 hinzufügen' }).click();
+	await userEvent.type(page.getByLabelText('Schlüssel von Ausgabe 2 der Gruppe 1'), 'WEIH');
+	await userEvent.type(page.getByLabelText('Betrag von Ausgabe 2 der Gruppe 1'), '200');
 }
 
 test('creates the budget and opens it', async () => {
@@ -162,19 +190,28 @@ test('creates the budget and opens it', async () => {
 		key: 'HP2027',
 		title: null,
 		validFrom: null,
-		expectedAmount: 700,
-		groups: [
+		incomeGroups: [
 			{
 				key: 'G0000',
 				name: null,
-				pots: [{ key: 'BUER', name: 'Büro', expenditure: 100 }]
+				pots: [
+					{ key: 'Ueber', name: 'Übertrag', amount: 0 },
+					{ key: 'HRate', name: 'Haushaltsrate', amount: 700 }
+				]
+			}
+		],
+		expenditureGroups: [
+			{
+				key: 'G0000',
+				name: null,
+				pots: [{ key: 'BUER', name: 'Büro', amount: 100 }]
 			},
 			{
 				key: 'VER',
 				name: 'Veranstaltungen',
 				pots: [
-					{ key: 'SOMM', name: 'Sommerfest', expenditure: 400 },
-					{ key: 'WEIH', name: null, expenditure: 200 }
+					{ key: 'SOMM', name: 'Sommerfest', amount: 400 },
+					{ key: 'WEIH', name: null, amount: 200 }
 				]
 			}
 		]
@@ -183,16 +220,67 @@ test('creates the budget and opens it', async () => {
 	expect(goto).toHaveBeenCalledWith('/haushalte/fsr-dit/2027/haushaltsplan/HP2027');
 });
 
-test('does not send a budget whose pots do not add up to the total', async () => {
+test('shows the difference of income and expenditure, but saves the unbalanced budget as draft', async () => {
+	api.POST.mockResolvedValue(ok(undefined, 201));
 	render(CreatePage, { params } as never);
 
 	await fillBudget();
-	await userEvent.clear(page.getByLabelText('Gesamtbetrag'));
-	await userEvent.type(page.getByLabelText('Gesamtbetrag'), '800');
+	await expect.element(page.getByTestId('budget-balance')).toHaveTextContent('0,00 €');
+	await expect.element(page.getByText(/müssen gleich hoch sein/)).not.toBeInTheDocument();
+
+	await userEvent.fill(page.getByLabelText('Betrag von Einnahme 2'), '800');
+	await expect.element(page.getByTestId('budget-income-sum')).toHaveTextContent('800,00 €');
+	await expect.element(page.getByTestId('budget-expenditure-sum')).toHaveTextContent('700,00 €');
+	await expect.element(page.getByTestId('budget-balance')).toHaveTextContent('+100,00 €');
+	await expect.element(page.getByText(/müssen gleich hoch sein/)).toBeInTheDocument();
+
+	await page.getByRole('button', { name: 'Erstellen' }).click();
+	await expect.poll(() => api.POST.mock.calls.length).toBe(1);
+});
+
+test('resolves the difference of income and expenditure by adjusting a chosen pot', async () => {
+	renderAppOverlays();
+	render(CreatePage, { params } as never);
+
+	await fillBudget();
+	await userEvent.fill(page.getByLabelText('Betrag von Einnahme 2'), '800');
+	await page.getByRole('button', { name: 'Differenz lösen' }).click();
+
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog.getByRole('button', { name: 'Betrag anpassen' })).toBeDisabled();
+	await dialog.getByLabelText('Topf').click();
+	// Pots of both sides are offered, the surplus of income is added to the chosen expenditure
+	await expect.element(page.getByRole('option', { name: 'T-HRate (Haushaltsrate)' })).toBeInTheDocument();
+	await page.getByRole('option', { name: 'T-BUER (Büro)' }).click();
+	await expect.element(dialog).toHaveTextContent('Neuer Betrag: 200,00 €');
+	await dialog.getByRole('button', { name: 'Betrag anpassen' }).click();
+
+	await expect.element(page.getByLabelText('Betrag von Ausgabe 1', { exact: true })).toHaveValue('200,00');
+	await expect.element(page.getByTestId('budget-balance')).toHaveTextContent('0,00 €');
+	await expect.element(page.getByRole('button', { name: 'Differenz lösen' })).not.toBeInTheDocument();
+});
+
+test('adds further income next to the fixed pots, which can not be removed', async () => {
+	api.POST.mockResolvedValue(ok(undefined, 201));
+	render(CreatePage, { params } as never);
+
+	await fillBudget();
+	// The fixed pots show the badge of their receipt type instead of a key
+	await expect.element(page.getByLabelText('Schlüssel von Einnahme 1', { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByText('Haushaltsrate', { exact: true })).toBeInTheDocument();
+	await expect.element(page.getByRole('button', { name: 'Einnahme 1 entfernen' })).not.toBeInTheDocument();
+
+	await page.getByRole('button', { name: 'Einnahme ohne Gruppe hinzufügen' }).click();
+	await userEvent.type(page.getByLabelText('Schlüssel von Einnahme 3', { exact: true }), 'SPEN');
+	await userEvent.type(page.getByLabelText('Betrag von Einnahme 3', { exact: true }), '50');
 	await page.getByRole('button', { name: 'Erstellen' }).click();
 
-	await expect.element(page.getByText('Muss der Summe der Töpfe entsprechen (700,00 €)')).toBeInTheDocument();
-	expect(api.POST).not.toHaveBeenCalled();
+	await expect.poll(() => api.POST.mock.calls.length).toBe(1);
+	expect(api.POST.mock.calls[0][1].body.incomeGroups[0].pots).toMatchObject([
+		{ key: 'Ueber', amount: 0 },
+		{ key: 'HRate', amount: 700 },
+		{ key: 'SPEN', amount: 50 }
+	]);
 });
 
 test('shows a taken key at the key', async () => {
@@ -221,12 +309,12 @@ test('fills in everything but key, title and start date from a template of the s
 	await page.getByRole('button', { name: 'Als Vorlage nutzen' }).click();
 
 	await expect.element(page.getByLabelText('Beschreibung (optional)')).toHaveValue('Beschlossen im StuRa');
-	await expect.element(page.getByLabelText('Gesamtbetrag')).toHaveValue('700,00');
+	await expect.element(page.getByLabelText('Betrag von Einnahme 2')).toHaveValue('700,00');
 	await expect.element(page.getByLabelText('Name der Gruppe 1')).toHaveValue('Veranstaltungen');
-	await expect.element(page.getByLabelText('Name von Topf 1', { exact: true })).toHaveValue('Büro');
-	await expect.element(page.getByLabelText('Ausgaben von Topf 1 der Gruppe 1')).toHaveValue('500,00');
+	await expect.element(page.getByLabelText('Name von Ausgabe 1', { exact: true })).toHaveValue('Büro');
+	await expect.element(page.getByLabelText('Betrag von Ausgabe 1 der Gruppe 1')).toHaveValue('500,00');
 	// The pots exist in this Haushaltsjahr, so they are continued with their keys
-	await expect.element(page.getByLabelText('Schlüssel von Topf 1 der Gruppe 1')).toHaveAttribute('readonly');
+	await expect.element(page.getByLabelText('Schlüssel von Ausgabe 1 der Gruppe 1')).toHaveAttribute('readonly');
 	await expect.element(page.getByLabelText('Schlüssel', { exact: true })).toHaveValue('');
 	await expect.element(page.getByLabelText('Titel')).toHaveValue('Nachtrag 1');
 	await expect.element(page.getByLabelText('Gültig ab')).toHaveValue('');
@@ -240,7 +328,7 @@ test('keeps the pot keys of a template of another Haushaltsjahr editable', async
 	await page.getByRole('button', { name: 'Nachtrag' }).click();
 	await page.getByRole('button', { name: 'Als Vorlage nutzen' }).click();
 
-	const key = page.getByLabelText('Schlüssel von Topf 1 der Gruppe 1');
+	const key = page.getByLabelText('Schlüssel von Ausgabe 1 der Gruppe 1');
 	await expect.element(key).toHaveValue('SOMM');
 	await expect.element(key).not.toHaveAttribute('readonly');
 	expect(api.GET).toHaveBeenCalledWith('/api/manage-budgets/get-budget', {
@@ -253,40 +341,49 @@ test('keeps the pot keys of a template of another Haushaltsjahr editable', async
 test('asks before a template replaces entered pots', async () => {
 	renderAppOverlays();
 	render(CreatePage, { params } as never);
-	await userEvent.type(page.getByLabelText('Name von Topf 1', { exact: true }), 'Druckkosten');
+	await userEvent.type(page.getByLabelText('Name von Ausgabe 1', { exact: true }), 'Druckkosten');
 
 	await page.getByRole('button', { name: /Haushaltsplan 2027/ }).click();
 	await page.getByRole('button', { name: 'Als Vorlage nutzen' }).click();
 	await expect.element(page.getByRole('alertdialog')).toHaveTextContent('als Vorlage nutzen?');
-	await expect.element(page.getByLabelText('Name von Topf 1', { exact: true })).toHaveValue('Druckkosten');
+	await expect.element(page.getByLabelText('Name von Ausgabe 1', { exact: true })).toHaveValue('Druckkosten');
 
 	await page.getByRole('button', { name: 'Ersetzen' }).click();
-	await expect.element(page.getByLabelText('Name von Topf 1', { exact: true })).toHaveValue('Büro');
+	await expect.element(page.getByLabelText('Name von Ausgabe 1', { exact: true })).toHaveValue('Büro');
 });
 
 test('compares the new budget with existing ones', async () => {
 	render(CreatePage, { params } as never);
 
-	await page.getByRole('button', { name: 'Vergleichen' }).click();
+	await page.getByRole('button', { name: 'Vergleichen' }).first().click();
 	const popup = page.getByRole('dialog');
 	await popup.getByLabelText('Haushaltsjahr').click();
 	await page.getByRole('option', { name: 'HJ 2026' }).click();
 	await popup.getByRole('button', { name: 'Nachtrag' }).click();
 
 	// Budgets of another Haushaltsjahr are labeled with it
-	await expect.element(page.getByText('Vorlage (HJ 2026)')).toBeInTheDocument();
-	await expect.element(page.getByText('Ist-Stand Geplant')).toBeInTheDocument();
+	// It is added to the tables of both sides
+	await expect.element(page.getByText('Vorlage (HJ 2026)')).toHaveLength(2);
 	// Its pots are shown next to the new budget, which does not have them
 	const summerParty = page.getByRole('row').filter({ hasText: 'Sommerfest' });
 	await expect.element(summerParty).toHaveTextContent('500,00 €');
 	await expect.element(summerParty).toHaveTextContent('nicht enthalten');
+	// The difference to the new budget is shown by default, which plans nothing for the pot
+	await expect.element(summerParty).toHaveTextContent('-500,00 € (-100 %)');
+
+	// The comparison is kept in the URL: the plan with its Haushaltsjahr, the default columns are left out
+	const comparisonParam = btoa('{"p":[["N1","","2026"]]}').replace(/=+$/, '');
+	expect(goto).toHaveBeenLastCalledWith(
+		`/haushalte/fsr-dit/2027/haushaltsplan/erstellen?vergleich=${comparisonParam}`,
+		{ replace: true, reset: false }
+	);
 
 	// A compared budget can't be added again
-	await page.getByRole('button', { name: 'Vergleichen' }).click();
+	await page.getByRole('button', { name: 'Vergleichen' }).first().click();
 	await expect.element(page.getByRole('dialog').getByRole('button', { name: 'Nachtrag' })).toBeDisabled();
 	await userEvent.keyboard('{Escape}');
 
-	await page.getByRole('button', { name: 'Vergleich mit Vorlage (HJ 2026) entfernen' }).click();
+	await page.getByRole('button', { name: 'Vergleich mit Vorlage (HJ 2026) entfernen' }).first().click();
 	await expect.element(page.getByText('Vorlage (HJ 2026)')).not.toBeInTheDocument();
 	await expect.element(page.getByText('Sommerfest')).not.toBeInTheDocument();
 });

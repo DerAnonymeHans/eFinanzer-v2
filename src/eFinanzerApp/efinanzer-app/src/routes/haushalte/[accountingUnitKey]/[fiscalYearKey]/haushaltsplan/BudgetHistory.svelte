@@ -55,7 +55,8 @@
 					<Table.Head class="min-w-[200px]">Titel</Table.Head>
 					<Table.Head class="w-44">Status</Table.Head>
 					<Table.Head class="w-28">Gültig ab</Table.Head>
-					<Table.Head class="w-36 text-right">Gesamtbetrag</Table.Head>
+					<Table.Head class="w-36 text-right">Einnahmen</Table.Head>
+					<Table.Head class="w-36 text-right">Ausgaben</Table.Head>
 					<Table.Head class="w-56 pr-4">Erstellt</Table.Head>
 				</Table.Row>
 			</Table.Header>
@@ -83,7 +84,8 @@
 							<BudgetStateBadge approved={!!budget.approvedAt} current={budget.key === currentKey} />
 						</Table.Cell>
 						<Table.Cell>{budget.validFrom ? formatDate(budget.validFrom) : '–'}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{formatMoney(budget.expectedAmount)}</Table.Cell>
+						<Table.Cell class="text-right tabular-nums">{formatMoney(budget.totalIncome)}</Table.Cell>
+						<Table.Cell class="text-right tabular-nums">{formatMoney(budget.totalExpenditure)}</Table.Cell>
 						<Table.Cell class="pr-4">
 							<UserName username={budget.creatorId} />,
 							<span class="text-muted-foreground">{formatDateOnly(budget.createdAt)}</span>

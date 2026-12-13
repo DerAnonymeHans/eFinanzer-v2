@@ -1,5 +1,6 @@
 <script lang="ts" module>
-	import type { BudgetGroup, PaymentType, Receipt, ReceiptPositionState, ReceiptType } from '#lib/api/types.js';
+	import type { PaymentType, Receipt, ReceiptPositionState, ReceiptType } from '#lib/api/types.js';
+	import type { PotGroup } from '#lib/texts/budget-pots.js';
 
 	/** Id of the heading, which names the panel */
 	export const TITLE_ID = 'receipt-panel-title';
@@ -37,6 +38,10 @@
 		positionRows?: Record<number, PositionErrors>;
 		receiver?: ReceiverErrors;
 	}
+
+	/** Receipts are booked on pots of the current budget, without one there are none to book on */
+	const NO_CURRENT_BUDGET_TEXT =
+		'Abrechnungen können erst angelegt werden, wenn es einen beschlossenen, gültigen Haushaltsplan gibt';
 
 	function todayIso() {
 		const now = new Date();
@@ -92,7 +97,7 @@
 		type ReceiverErrors,
 		type ReceiverInput
 	} from './ReceiverFields.svelte';
-	import { formatPot } from '#lib/texts/budget-pots.js';
+	import { formatPot, isFixedIncomePot } from '#lib/texts/budget-pots.js';
 
 	interface Props {
 		accountingUnitKey: string;
@@ -100,7 +105,7 @@
 		/** The receipt to edit, creates a new one if undefined */
 		receipt?: Receipt;
 		/** Groups of the current budget, their pots can be chosen */
-		budgetPotGroups: BudgetGroup[];
+		budgetPotGroups: PotGroup[];
 		/** Called after the receipt was saved, with its number */
 		onSaved: (number: string) => void;
 		onCancel: () => void;
@@ -122,10 +127,11 @@
 	let paymentType = $state<PaymentType>(initialReceipt?.paymentType ?? 'Bank');
 	let type = $state<ReceiptType>(initialReceipt?.type ?? 'Standard');
 	/**
-	 * Key of the chosen pot, empty while none is chosen. Only standard receipts are booked on a pot, for other types it
-	 * is not saved, but kept in the form in case the type is changed back
+	 * Key of the chosen pot, empty while none is chosen. Only the pot of standard receipts is chosen, the other types are
+	 * booked on their fixed income pot by the API. For them it is not sent, but kept in the form in case the type is
+	 * changed back.
 	 */
-	let budgetPotKey = $state(initialReceipt?.budgetPot?.key ?? '');
+	let budgetPotKey = $state(initialReceipt?.type === 'Standard' ? initialReceipt.budgetPot.key : '');
 	const needsBudgetPot = $derived(type === 'Standard');
 	let receiver = $state<ReceiverInput>({
 		name: initialReceipt?.receiver?.name ?? '',
@@ -238,22 +244,18 @@
 		return serverErrors.positionRows?.[row.rowKey]?.[field] ?? (submitted ? errors.positionRows?.[row.rowKey]?.[field] : undefined);
 	}
 
-	const currentPots = $derived(budgetPotGroups.flatMap((group) => group.pots));
-
-	// A receipt without a pot gets the default pot of the current budget, e.g. a new one or one changed to a standard
-	// receipt. The budget may only be loaded after the form opened
-	$effect(() => {
-		if (!needsBudgetPot) return;
-		const defaultPot = currentPots.find((pot) => pot.isDefault);
-		if (defaultPot && untrack(() => !budgetPotKey)) budgetPotKey = defaultPot.key;
-	});
+	/** The fixed income pots are reserved for the receipt types booked on them */
+	const selectableGroups = $derived(
+		budgetPotGroups.map((group) => ({ ...group, pots: group.pots.filter((pot) => !isFixedIncomePot(pot.key)) }))
+	);
+	const currentPots = $derived(selectableGroups.flatMap((group) => group.pots));
 
 	/**
 	 * The pot of the receipt may be missing in the current budget. It is offered too, so the receipt can be saved
 	 * without changing it
 	 */
 	const otherPot = $derived(
-		initialReceipt?.budgetPot && !currentPots.some((pot) => pot.key === initialReceipt.budgetPot?.key)
+		initialReceipt?.type === 'Standard' && !currentPots.some((pot) => pot.key === initialReceipt.budgetPot.key)
 			? initialReceipt.budgetPot
 			: undefined
 	);
@@ -277,7 +279,9 @@
 		const message = 'Ungültige Eingabe';
 		if (field === 'Description') serverErrors = { title: message };
 		else if (field === 'ReceiptAt') serverErrors = { receiptAt: 'Liegt nicht im Haushaltsjahr' };
-		else if (field === 'BudgetPotKey') serverErrors = { budgetPot: message };
+		else if (field === 'BudgetPotKey' && needsBudgetPot) serverErrors = { budgetPot: message };
+		// The fixed income pot of the other types is only missing without a current budget
+		else if (field === 'BudgetPotKey') toast.error(NO_CURRENT_BUDGET_TEXT);
 		else if (field === 'Receiver.Iban') serverErrors = { receiver: { iban: 'Keine gültige IBAN' } };
 		else if (field.startsWith('Receiver.')) {
 			const receiverField = ({ Name: 'name', Addressline1: 'addressline1', Addressline2: 'addressline2' } as const)[
@@ -355,6 +359,9 @@
 				showInvalidInput(error.field);
 			} else if (response.status === 400) {
 				toast.error('Die Eingaben sind ungültig');
+			} else if (response.status === 404 && !needsBudgetPot && isApiError(error, 'NotFoundError') && error.entity === 'BudgetPot') {
+				// No budget of the Haushaltsjahr has the fixed income pot yet
+				toast.error(NO_CURRENT_BUDGET_TEXT);
 			} else if (response.status === 404) {
 				toast.error(isEdit ? 'Die Abrechnung oder eine ihrer Positionen existiert nicht mehr' : 'Haushaltsjahr oder Topf existieren nicht mehr');
 			} else if (response.status === 409) {
@@ -470,10 +477,10 @@
 										<Select.Item value={otherPot.key} label={formatPot(otherPot)} />
 									</Select.Group>
 								{/if}
-								{#each budgetPotGroups as group (group.key)}
+								{#each selectableGroups as group (group.id)}
 									{#if group.pots.length > 0}
 										<Select.Group>
-											<Select.GroupHeading>{group.name ?? group.key}</Select.GroupHeading>
+											<Select.GroupHeading>{group.heading}</Select.GroupHeading>
 											{#each group.pots as pot (pot.key)}
 												<Select.Item value={pot.key} label={formatPot(pot)} />
 											{/each}

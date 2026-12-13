@@ -16,9 +16,6 @@ public record GetReceiptDto
     public required PaymentType PaymentType { get; init; }
     public required ReceiptType Type { get; init; }
     public ReceiptReceiverDto? Receiver { get; init; }
-    /// <summary>
-    /// Null for CarryOver and BudgetInstallment receipts
-    /// </summary>
-    public ReceiptBudgetPotDto? BudgetPot { get; init; }
+    public required ReceiptBudgetPotDto BudgetPot { get; init; }
     public required ReceiptPositionDto[] Positions { get; init; }
 }

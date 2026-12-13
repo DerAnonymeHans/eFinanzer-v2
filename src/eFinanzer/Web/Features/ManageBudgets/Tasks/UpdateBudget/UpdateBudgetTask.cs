@@ -26,8 +26,7 @@ public class UpdateBudgetTask(
         Result[] validations =
         [
             BudgetValidation.ValidateTitle(command.Title),
-            BudgetValidation.ValidateGroups(command.Groups),
-            BudgetValidation.ValidateExpectedAmount(command.ExpectedAmount, command.Groups),
+            BudgetValidation.ValidateGroups(command.IncomeGroups, command.ExpenditureGroups),
         ];
         var failedValidation = validations.FirstOrDefault(x => x.IsError);
         if (failedValidation is not null)
@@ -53,16 +52,20 @@ public class UpdateBudgetTask(
         budget.Title = command.Title;
         budget.Description = command.Description;
         budget.ValidFrom = command.ValidFrom;
-        budget.ExpectedAmount = command.ExpectedAmount;
 
         // The groups and pots are replaced as a whole, their ids are never exposed
         context.BudgetGroups.RemoveRange(budget.Groups!);
-        await context.AddMissingPots(command.AccountingUnitKey, command.FiscalYearKey, command.Groups, ct);
-        budget.Groups!.AddRange(BudgetMapper.ToEntities(command.Groups, command.AccountingUnitKey, command.FiscalYearKey));
+        var potsResult = await context.AddMissingPots(command.AccountingUnitKey, command.FiscalYearKey, budget.Id,
+            command.IncomeGroups, command.ExpenditureGroups, ct);
+        if (potsResult.IsError)
+            return potsResult;
+
+        budget.Groups!.AddRange(BudgetMapper.ToEntities(command.IncomeGroups, command.ExpenditureGroups,
+            command.AccountingUnitKey, command.FiscalYearKey));
         await context.SaveChangesAsync(ct);
 
         var removedPotKeys = previousPotKeys
-            .Except(command.Groups.SelectMany(x => x.Pots).Select(x => x.Key))
+            .Except(command.IncomeGroups.Concat(command.ExpenditureGroups).SelectMany(x => x.Pots).Select(x => x.Key))
             .ToList();
         await context.RemoveUnusedPots(command.AccountingUnitKey, command.FiscalYearKey, removedPotKeys, ct);
 

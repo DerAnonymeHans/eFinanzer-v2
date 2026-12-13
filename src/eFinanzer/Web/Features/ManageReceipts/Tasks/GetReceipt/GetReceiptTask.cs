@@ -30,7 +30,7 @@ public class GetReceiptTask(
             return new NotFoundError(nameof(Receipt), $"{accountingUnitKey}/{fiscalYearKey}/{number}");
 
         var potNames = await context.GetBudgetPotNames(accountingUnitKey, fiscalYearKey,
-            receipt.BudgetPotKey is { } potKey ? [potKey] : [],
+            [receipt.BudgetPotKey],
             DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime), ct);
 
         return new GetReceiptDto
@@ -46,13 +46,11 @@ public class GetReceiptTask(
             PaymentType = receipt.PaymentType,
             Type = receipt.Type,
             Receiver = ReceiptReceiverDto.FromEntity(receipt.Receiver),
-            BudgetPot = receipt.BudgetPotKey is { } budgetPotKey
-                ? new ReceiptBudgetPotDto
-                {
-                    Key = budgetPotKey,
-                    Name = potNames.GetValueOrDefault(budgetPotKey),
-                }
-                : null,
+            BudgetPot = new ReceiptBudgetPotDto
+            {
+                Key = receipt.BudgetPotKey,
+                Name = potNames.GetValueOrDefault(receipt.BudgetPotKey),
+            },
             Positions = receipt.Positions!
                 .OrderBy(x => x.CreatedAt)
                 .ThenBy(x => x.Id)

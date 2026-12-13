@@ -11,6 +11,7 @@ using eFinanzer.Features.ManageBudgets.Tasks.UpdateBudget.Errors;
 using eFinanzer.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using static eFinanzer.Tests.Features.ManageBudgets.BudgetTestData;
 using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 
 namespace eFinanzer.Tests.Features.ManageBudgets.Tasks;
@@ -46,16 +47,16 @@ public class ApproveBudgetTaskTests(DatabaseFixture database) : DatabaseTest(dat
             CreatorId = "alice",
             Title = "Haushalt 2026",
             ValidFrom = new DateOnly(2026, 11, 1),
-            ExpectedAmount = 700m,
-            Groups =
+            IncomeGroups = [FixedIncomeGroup(carryOver: 200m, budgetInstallments: 500m)],
+            ExpenditureGroups =
             [
                 new BudgetGroupInput
                 {
                     Key = "G1",
                     Pots =
                     [
-                        new BudgetPotInput { Key = "SOMM", Name = "Sommerfest", Expenditure = 500m },
-                        new BudgetPotInput { Key = "P26", Name = "Büro", Expenditure = 200m },
+                        new BudgetPotInput { Key = "SOMM", Name = "Sommerfest", Amount = 500m },
+                        new BudgetPotInput { Key = "P26", Name = "Büro", Amount = 200m },
                     ],
                 },
             ],
@@ -70,6 +71,10 @@ public class ApproveBudgetTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Context.Entry(budget).CurrentValues.SetValues(update(budget));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
+
+    private async Task SetPotAmount(string potKey, decimal amount) => await Context.BudgetPotVersions
+        .Where(x => x.BudgetPotKey == potKey)
+        .ExecuteUpdateAsync(x => x.SetProperty(p => p.Amount, amount), TestContext.Current.CancellationToken);
 
     private async Task<Budget> LoadBudget() => await Context.Budgets
         .SingleAsync(x => x.Key == "HH26", TestContext.Current.CancellationToken);
@@ -152,12 +157,12 @@ public class ApproveBudgetTaskTests(DatabaseFixture database) : DatabaseTest(dat
     }
 
     [Fact]
-    public async Task Validate_ReceiptsWithoutPot_HasNoProblems()
+    public async Task Validate_ReceiptsOnFixedIncomePots_HasNoProblems()
     {
         // Arrange
         Context.Receipts.AddRange(
-            Receipt("A1A", null!) with { Type = ReceiptType.Carryover },
-            Receipt("A1B", null!) with { Type = ReceiptType.BudgetInstallment });
+            Receipt("A1A", CarryOverKey) with { Type = ReceiptType.Carryover },
+            Receipt("A1B", BudgetInstallmentsKey) with { Type = ReceiptType.BudgetInstallment });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
@@ -184,31 +189,48 @@ public class ApproveBudgetTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal(["SOMM"], problem.PotKeys);
     }
 
-    [Fact]
-    public async Task Validate_ExpectedAmountNotMatchingPots_ReportsProblem()
+    [Theory]
+    [InlineData("SOMM")]
+    [InlineData(BudgetInstallmentsKey)]
+    public async Task Validate_IncomeNotMatchingExpenditure_ReportsProblem(string potKey)
     {
         // Arrange
-        await UpdateBudget(x => x with { ExpectedAmount = 800m });
+        await SetPotAmount(potKey, 600m);
 
         // Act
         var result = await MyTask.Validate("fsr", "2026", "HH26", CancellationToken.None);
 
         // Assert
         var problem = Assert.Single(result.Value.Problems);
-        Assert.Equal(BudgetProblemType.ExpectedAmountMismatch, problem.Type);
+        Assert.Equal(BudgetProblemType.IncomeExpenditureMismatch, problem.Type);
+    }
+
+    [Fact]
+    public async Task Validate_IncomeAndExpenditureChangedByTheSameAmount_HasNoProblems()
+    {
+        // Arrange
+        await SetPotAmount("SOMM", 600m);
+        await SetPotAmount(CarryOverKey, 300m);
+
+        // Act
+        var result = await MyTask.Validate("fsr", "2026", "HH26", CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Value.IsValid);
     }
 
     [Fact]
     public async Task Validate_SeveralProblems_ReportsAll()
     {
         // Arrange
-        await UpdateBudget(x => x with { ValidFrom = null, ExpectedAmount = 800m });
+        await UpdateBudget(x => x with { ValidFrom = null });
+        await SetPotAmount("SOMM", 600m);
 
         // Act
         var result = await MyTask.Validate("fsr", "2026", "HH26", CancellationToken.None);
 
         // Assert
-        Assert.Equal([BudgetProblemType.ValidFromMissing, BudgetProblemType.ExpectedAmountMismatch],
+        Assert.Equal([BudgetProblemType.ValidFromMissing, BudgetProblemType.IncomeExpenditureMismatch],
             result.Value.Problems.Select(x => x.Type));
     }
 
@@ -240,14 +262,14 @@ public class ApproveBudgetTaskTests(DatabaseFixture database) : DatabaseTest(dat
     public async Task Approve_InvalidBudget_ReturnsProblemsAndKeepsBudgetUnapproved()
     {
         // Arrange
-        await UpdateBudget(x => x with { ExpectedAmount = 800m });
+        await SetPotAmount("SOMM", 600m);
 
         // Act
         var result = await MyTask.Approve(ValidCommand, CancellationToken.None);
 
         // Assert
         var error = Assert.IsType<BudgetNotApprovableError>(result.Error);
-        Assert.Equal(BudgetProblemType.ExpectedAmountMismatch, Assert.Single(error.Problems).Type);
+        Assert.Equal(BudgetProblemType.IncomeExpenditureMismatch, Assert.Single(error.Problems).Type);
         var budget = await LoadBudget();
         Assert.Null(budget.ApprovedAt);
         Assert.Null(budget.SetApprovedBy);

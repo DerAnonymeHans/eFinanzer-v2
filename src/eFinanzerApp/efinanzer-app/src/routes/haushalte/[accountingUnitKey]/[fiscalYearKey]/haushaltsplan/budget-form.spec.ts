@@ -1,17 +1,41 @@
 import { describe, expect, test } from 'vitest';
-import { hasFormErrors, toGroupInputs, toServerErrors, validateBudgetForm, type BudgetForm } from './budget-form';
-import { createRowKey, type BudgetPotRow } from '#lib/components/budget-table/budget-rows.js';
+import {
+	hasFormErrors,
+	potSum,
+	rejectedSide,
+	toGroupInputs,
+	toServerErrors,
+	validateBudgetForm,
+	type BudgetForm
+} from './budget-form';
+import {
+	createIncomeGroupRows,
+	createRowKey,
+	type BudgetGroupRow,
+	type BudgetPotRow
+} from '#lib/components/budget-table/budget-rows.js';
 
-function pot(key: string, expenditureAmount: string, name = ''): BudgetPotRow {
+function pot(key: string, amount: string, name = ''): BudgetPotRow {
 	return {
 		rowKey: createRowKey(),
 		key,
 		keyManual: true,
 		keyLocked: false,
+		fixed: false,
 		name,
 		description: null,
-		expenditureAmount,
-		isDefault: false
+		amount
+	};
+}
+
+function group(key: string, pots: BudgetPotRow[]): BudgetGroupRow {
+	return {
+		rowKey: createRowKey(),
+		key,
+		keyManual: true,
+		name: 'Veranstaltungen',
+		description: null,
+		pots
 	};
 }
 
@@ -21,43 +45,38 @@ function form(values: Partial<BudgetForm> = {}): BudgetForm {
 		title: '',
 		description: '',
 		validFrom: '',
-		expectedAmount: '700',
-		groups: [
-			{
-				rowKey: createRowKey(),
-				key: 'G0001',
-				keyManual: true,
-				name: 'Veranstaltungen',
-				description: null,
-				pots: [pot('SOMM', '500,10'), pot('WEIH', '199,90')]
-			}
-		],
+		incomeGroups: createIncomeGroupRows(),
+		expenditureGroups: [group('G0001', [pot('SOMM', '500,10'), pot('WEIH', '199,90')])],
 		...values
 	};
 }
 
 describe('validateBudgetForm', () => {
-	test('accepts a budget whose pots add up to the expected amount', () => {
+	test('accepts a budget whose income differs from its expenditure, it only has to match to be approved', () => {
 		expect(hasFormErrors(validateBudgetForm(form(), { isCreate: true }))).toBe(false);
 	});
 
-	test('reports an expected amount differing from the sum of the pots', () => {
-		const errors = validateBudgetForm(form({ expectedAmount: '800' }), {
-			isCreate: true
-		});
-		expect(errors.expectedAmount).toContain('700,00');
-	});
-
 	test('counts empty amounts as 0', () => {
-		const budget = form({ expectedAmount: '' });
-		budget.groups[0].pots = [pot('SOMM', '')];
+		const budget = form();
+		budget.expenditureGroups[0].pots = [pot('SOMM', '')];
 		expect(hasFormErrors(validateBudgetForm(budget, { isCreate: true }))).toBe(false);
 	});
 
+	test('reports invalid amounts on both sides', () => {
+		const budget = form();
+		const [income, expenditure] = [pot('SPEN', 'viel'), pot('SOMM', '1,2,3')];
+		budget.incomeGroups[0].pots.push(income);
+		budget.expenditureGroups[0].pots = [expenditure];
+
+		const { table } = validateBudgetForm(budget, { isCreate: true });
+		expect(table.pots[income.rowKey].amount).toBe('Ungültiger Betrag');
+		expect(table.pots[expenditure.rowKey].amount).toBe('Ungültiger Betrag');
+	});
+
 	test('reports invalid and duplicate pot keys at the pots', () => {
-		const budget = form({ expectedAmount: '0' });
+		const budget = form();
 		const [first, second, third] = [pot('SOMM', ''), pot('SOMM', ''), pot('zu lang', '')];
-		budget.groups[0].pots = [first, second, third];
+		budget.expenditureGroups[0].pots = [first, second, third];
 
 		const { table } = validateBudgetForm(budget, { isCreate: true });
 		expect(table.pots[first.rowKey].key).toBe('Schlüssel ist mehrfach vergeben');
@@ -65,69 +84,91 @@ describe('validateBudgetForm', () => {
 		expect(table.pots[third.rowKey].key).toBeDefined();
 	});
 
+	test('reports a pot key used on both sides', () => {
+		const budget = form();
+		const [income, expenditure] = [pot('SPEN', ''), pot('SPEN', '')];
+		budget.incomeGroups[0].pots.push(income);
+		budget.expenditureGroups[0].pots = [expenditure];
+
+		const { table } = validateBudgetForm(budget, { isCreate: true });
+		expect(table.pots[income.rowKey].key).toBe('Schlüssel ist mehrfach vergeben');
+		expect(table.pots[expenditure.rowKey].key).toBe('Schlüssel ist mehrfach vergeben');
+	});
+
 	test('only checks the key of new budgets', () => {
 		expect(validateBudgetForm(form({ key: '' }), { isCreate: true }).key).toBeDefined();
 		expect(validateBudgetForm(form({ key: '' }), { isCreate: false }).key).toBeUndefined();
 	});
+
+	test('reports invalid, reserved and duplicate group keys', () => {
+		const budget = form();
+		const [reserved, first, second] = [group('G0000', []), group('1', []), group('1', [])];
+		budget.expenditureGroups = [...budget.expenditureGroups, reserved, first, second];
+
+		const { table } = validateBudgetForm(budget, { isCreate: true });
+		expect(table.groups[reserved.rowKey].key).toBe('Ist für Töpfe ohne Gruppe reserviert');
+		expect(table.groups[first.rowKey].key).toBe('Schlüssel ist mehrfach vergeben');
+		expect(table.groups[second.rowKey].key).toBe('Schlüssel ist mehrfach vergeben');
+	});
+
+	test('accepts the same group key on both sides', () => {
+		const budget = form();
+		budget.incomeGroups.push(group('G0001', [pot('SPEN', '10')]));
+
+		expect(hasFormErrors(validateBudgetForm(budget, { isCreate: true }))).toBe(false);
+	});
 });
 
-test('validateBudgetForm reports invalid, reserved and duplicate group keys', () => {
-	const budget = form();
-	const group = (key: string) => ({
-		...budget.groups[0],
-		rowKey: createRowKey(),
-		key,
-		pots: []
-	});
-	const [reserved, first, second] = [group('G0000'), group('1'), group('1')];
-	budget.groups = [...budget.groups, reserved, first, second];
-
-	const { table } = validateBudgetForm(budget, { isCreate: true });
-	expect(table.groups[reserved.rowKey].key).toBe('Ist für Töpfe ohne Gruppe reserviert');
-	expect(table.groups[first.rowKey].key).toBe('Schlüssel ist mehrfach vergeben');
-	expect(table.groups[second.rowKey].key).toBe('Schlüssel ist mehrfach vergeben');
+test('potSum adds up the amounts of a side without rounding errors', () => {
+	expect(potSum(form().expenditureGroups)).toBe(700);
+	expect(potSum(form().incomeGroups)).toBe(0);
 });
 
 describe('toServerErrors', () => {
 	test('shows an error of the API at the pot it belongs to', () => {
 		const budget = form();
-		const errors = toServerErrors('Groups[0].Pots[1].Expenditure', budget);
-		expect(errors?.table.pots[budget.groups[0].pots[1].rowKey]).toEqual({
-			expenditureAmount: 'Ungültige Eingabe'
+		const errors = toServerErrors('ExpenditureGroups[0].Pots[1].Amount', budget);
+		expect(errors?.table.pots[budget.expenditureGroups[0].pots[1].rowKey]).toEqual({
+			amount: 'Ungültige Eingabe'
+		});
+	});
+
+	test('finds the pot on the side the API names', () => {
+		const budget = form();
+		const errors = toServerErrors('IncomeGroups[0].Pots[1].Name', budget);
+		expect(errors?.table.pots[budget.incomeGroups[0].pots[1].rowKey]).toEqual({
+			name: 'Ungültige Eingabe'
 		});
 	});
 
 	test('counts the groups as sent, without an empty default group', () => {
 		const budget = form();
-		const defaultGroup = {
-			...budget.groups[0],
-			rowKey: createRowKey(),
-			key: 'G0000',
-			pots: []
-		};
-		budget.groups = [defaultGroup, ...budget.groups];
-		const errors = toServerErrors('Groups[0].Name', budget);
-		expect(errors?.table.groups[budget.groups[1].rowKey]).toEqual({
+		budget.expenditureGroups = [group('G0000', []), ...budget.expenditureGroups];
+		const errors = toServerErrors('ExpenditureGroups[0].Name', budget);
+		expect(errors?.table.groups[budget.expenditureGroups[1].rowKey]).toEqual({
 			name: 'Ungültige Eingabe'
 		});
 	});
 
 	test('ignores fields that are not part of the form', () => {
-		expect(toServerErrors('Groups[5].Pots[0].Key', form())).toBeUndefined();
-		expect(toServerErrors('Groups[0].Pots[0].IsDefault', form())).toBeUndefined();
+		expect(toServerErrors('ExpenditureGroups[5].Pots[0].Key', form())).toBeUndefined();
+		expect(toServerErrors('ExpenditureGroups[0].Pots[0].Description', form())).toBeUndefined();
+		expect(toServerErrors('Groups[0].Pots[0].Key', form())).toBeUndefined();
 	});
 });
 
+test('rejectedSide names the side the API rejected as a whole', () => {
+	expect(rejectedSide('IncomeGroups')).toBe('income');
+	expect(rejectedSide('ExpenditureGroups')).toBe('expenditure');
+	expect(rejectedSide('ExpenditureGroups[0].Key')).toBeUndefined();
+});
+
 test('toGroupInputs leaves out an empty default group', () => {
-	const budget = form();
-	budget.groups = [{ ...budget.groups[0], key: 'G0000', pots: [] }];
-	expect(toGroupInputs(budget.groups)).toEqual([]);
+	expect(toGroupInputs([group('G0000', [])])).toEqual([]);
 });
 
 test('toGroupInputs sends trimmed keys, amounts as numbers and empty names as null', () => {
-	const budget = form();
-	budget.groups[0].pots = [pot(' SOMM ', '500,10')];
-	expect(toGroupInputs(budget.groups)).toEqual([
+	expect(toGroupInputs([group('G0001', [pot(' SOMM ', '500,10')])])).toEqual([
 		{
 			key: 'G0001',
 			name: 'Veranstaltungen',
@@ -137,10 +178,13 @@ test('toGroupInputs sends trimmed keys, amounts as numbers and empty names as nu
 					key: 'SOMM',
 					name: null,
 					description: null,
-					expenditure: 500.1,
-					isDefault: false
+					amount: 500.1
 				}
 			]
 		}
 	]);
+});
+
+test('toGroupInputs sends the fixed income pots of a new budget', () => {
+	expect(toGroupInputs(createIncomeGroupRows())[0].pots.map((sent) => sent.key)).toEqual(['Ueber', 'HRate']);
 });

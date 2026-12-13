@@ -709,8 +709,7 @@ export interface components {
             name?: null | string;
             description?: null | string;
             /** Format: double */
-            expenditure?: number | string;
-            isDefault?: boolean;
+            amount?: number | string;
         };
         BudgetProblemDto: {
             type: components["schemas"]["BudgetProblemType"];
@@ -718,7 +717,7 @@ export interface components {
             potKeys?: string[];
         };
         /** @enum {unknown} */
-        BudgetProblemType: "ValidFromMissing" | "ValidFromInPast" | "PotsWithoutName" | "PotsWithReceiptsMissing" | "ExpectedAmountMismatch";
+        BudgetProblemType: "ValidFromMissing" | "ValidFromInPast" | "PotsWithoutName" | "PotsWithReceiptsMissing" | "IncomeExpenditureMismatch";
         BudgetValidationDto: {
             isValid?: boolean;
             problems: components["schemas"]["BudgetProblemDto"][];
@@ -765,9 +764,8 @@ export interface components {
             description?: null | string;
             /** Format: date */
             validFrom?: null | string;
-            /** Format: double */
-            expectedAmount?: number | string;
-            groups: components["schemas"]["BudgetGroupInput"][];
+            incomeGroups: components["schemas"]["BudgetGroupInput"][];
+            expenditureGroups: components["schemas"]["BudgetGroupInput"][];
         };
         CreatedReceiptDto: {
             number: string;
@@ -946,9 +944,8 @@ export interface components {
             approvedAt?: null | string;
             /** Format: date */
             validFrom?: null | string;
-            /** Format: double */
-            expectedAmount: number | string;
-            groups: components["schemas"]["GroupDto"][];
+            incomeGroups: components["schemas"]["GroupDto"][];
+            expenditureGroups: components["schemas"]["GroupDto"][];
         };
         GetBudgetListDto: {
             key: string;
@@ -965,7 +962,9 @@ export interface components {
             /** Format: date */
             validFrom?: null | string;
             /** Format: double */
-            expectedAmount: number | string;
+            totalIncome: number | string;
+            /** Format: double */
+            totalExpenditure: number | string;
         };
         GetFiscalYearManagementListDto: {
             key: string;
@@ -1000,7 +999,7 @@ export interface components {
             paymentType: components["schemas"]["PaymentType"];
             type: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
-            budgetPot?: null | components["schemas"]["ReceiptBudgetPotDto"];
+            budgetPot: components["schemas"]["ReceiptBudgetPotDto"];
             positions: components["schemas"]["ReceiptPositionDto"][];
         };
         GetReceiptListDto: {
@@ -1018,7 +1017,7 @@ export interface components {
             paymentType: components["schemas"]["PaymentType"];
             type: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
-            budgetPot?: null | components["schemas"]["ReceiptBudgetPotDto"];
+            budgetPot: components["schemas"]["ReceiptBudgetPotDto"];
             /** Format: int32 */
             positionsCount: number | string;
             /** Format: double */
@@ -1250,8 +1249,7 @@ export interface components {
             name: string;
             description?: null | string;
             /** Format: double */
-            expenditureAmount: number | string;
-            isDefault: boolean;
+            amount: number | string;
             /** Format: double */
             plannedBalance: number | string;
             /** Format: double */
@@ -1373,9 +1371,8 @@ export interface components {
             description?: null | string;
             /** Format: date */
             validFrom?: null | string;
-            /** Format: double */
-            expectedAmount?: number | string;
-            groups: components["schemas"]["BudgetGroupInput"][];
+            incomeGroups: components["schemas"]["BudgetGroupInput"][];
+            expenditureGroups: components["schemas"]["BudgetGroupInput"][];
         };
         UpdateFiscalYearRequest: {
             name: null | string;

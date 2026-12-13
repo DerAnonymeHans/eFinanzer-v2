@@ -29,39 +29,60 @@
 	import BudgetView from './BudgetView.svelte';
 	import UnapproveBudgetButton from './UnapproveBudgetButton.svelte';
 	import { fetchCurrentBudget } from './budget-api.js';
-	import { BudgetComparisons } from './comparisons.svelte.js';
+	import { BudgetComparisons, syncComparisonsWithUrl } from './comparisons.svelte.js';
 
 	let { params }: PageProps = $props();
 
+	/**
+	 * The keys as values of their own: the params are replaced by every navigation, also by the ones that only change
+	 * the query like keeping the comparisons in the URL. Whatever depends on the keys must not run again for those,
+	 * e.g. loading the budget again.
+	 */
+	const accountingUnitKey = $derived(params.accountingUnitKey);
+	const fiscalYearKey = $derived(params.fiscalYearKey);
+
 	const userAccess = useUserAccess();
 	const accountingUnit = $derived(
-		userAccess.value?.accountingUnits.find((unit) => unit.key === params.accountingUnitKey)
+		userAccess.value?.accountingUnits.find((unit) => unit.key === accountingUnitKey)
 	);
-	const fiscalYear = $derived(accountingUnit?.fiscalYears.find((year) => year.key === params.fiscalYearKey));
+	const fiscalYear = $derived(accountingUnit?.fiscalYears.find((year) => year.key === fiscalYearKey));
 	const canManage = $derived(accountingUnit?.manageBudgets ?? false);
 	const fiscalYears = $derived(accountingUnit?.fiscalYears ?? []);
 
 	const currentLoader = useDataLoader(fetchCurrentBudget, 'Der aktuelle Haushaltsplan konnte nicht geladen werden');
 	const comparisons = new BudgetComparisons(
-		() => params.fiscalYearKey,
+		() => fiscalYearKey,
 		() => fiscalYears
 	);
 
-	// Another Haushaltsjahr has another current budget, the comparisons were chosen for the previous one
+	syncComparisonsWithUrl(comparisons, {
+		accountingUnitKey: () => accountingUnitKey,
+		fiscalYearKey: () => fiscalYearKey,
+		path: () =>
+			resolve('/haushalte/[accountingUnitKey]/[fiscalYearKey]/haushaltsplan', {
+				accountingUnitKey,
+				fiscalYearKey
+			})
+	});
+
+	// Another Haushaltsjahr has another current budget, the comparisons were chosen for the previous one. Those of the
+	// URL are loaded after the first run and stay.
 	$effect(() => {
-		void currentLoader.load(params.accountingUnitKey, params.fiscalYearKey);
-		untrack(() => (comparisons.entries = []));
+		void currentLoader.load(accountingUnitKey, fiscalYearKey);
+		untrack(() => {
+			comparisons.entries = [];
+		});
 	});
 
 	/** Undefined while loading, null if the Haushaltsjahr has no current budget. Never the one of the previous year */
 	const current = $derived(
-		currentLoader.value?.fiscalYearKey === params.fiscalYearKey ? currentLoader.value.value : undefined
+		currentLoader.value?.fiscalYearKey === fiscalYearKey ? currentLoader.value.value : undefined
 	);
 
 	const budgetPath = (budgetKey: string) =>
 		resolve('/haushalte/[accountingUnitKey]/[fiscalYearKey]/haushaltsplan/[budgetKey]', {
-			accountingUnitKey: params.accountingUnitKey,
-			fiscalYearKey: params.fiscalYearKey,
+			accountingUnitKey,
+			fiscalYearKey,
 			budgetKey
 		});
 
@@ -77,8 +98,8 @@
 	$effect(() => {
 		const value = selectedView === DEFAULT_VIEW ? undefined : selectedView;
 		const path = resolve('/haushalte/[accountingUnitKey]/[fiscalYearKey]/haushaltsplan', {
-			accountingUnitKey: params.accountingUnitKey,
-			fiscalYearKey: params.fiscalYearKey
+			accountingUnitKey,
+			fiscalYearKey
 		});
 		untrack(() =>
 			replaceUrlParams(path, (urlParams) => {
@@ -94,15 +115,15 @@
 		<div>
 			<h1 class="text-3xl font-semibold tracking-tight">Haushaltsplan</h1>
 			<p class="mt-1 text-muted-foreground">
-				Haushalt {accountingUnit?.name ?? params.accountingUnitKey} · Haushaltsjahr {fiscalYear?.name ??
-					params.fiscalYearKey}
+				Haushalt {accountingUnit?.name ?? accountingUnitKey} · Haushaltsjahr {fiscalYear?.name ??
+					fiscalYearKey}
 			</p>
 		</div>
 		{#if canManage}
 			<Button
 				href={resolve('/haushalte/[accountingUnitKey]/[fiscalYearKey]/haushaltsplan/erstellen', {
-					accountingUnitKey: params.accountingUnitKey,
-					fiscalYearKey: params.fiscalYearKey
+					accountingUnitKey,
+					fiscalYearKey
 				})}
 			>
 				<PlusIcon />
@@ -122,7 +143,7 @@
 			{#if currentLoader.error}
 				<ErrorAlert
 					message={currentLoader.error}
-					onRetry={() => void currentLoader.load(params.accountingUnitKey, params.fiscalYearKey)}
+					onRetry={() => void currentLoader.load(accountingUnitKey, fiscalYearKey)}
 				/>
 			{:else if current === undefined}
 				<PageSpinner />
@@ -131,8 +152,8 @@
 			{:else}
 				<BudgetView
 					budget={current}
-					accountingUnitKey={params.accountingUnitKey}
-					fiscalYearKey={params.fiscalYearKey}
+					{accountingUnitKey}
+					{fiscalYearKey}
 					{fiscalYears}
 					{comparisons}
 					current
@@ -141,7 +162,7 @@
 						{#if canManage}
 							<!-- The budget is a draft afterwards and no longer current, it is opened for editing -->
 							<UnapproveBudgetButton
-								accountingUnitKey={params.accountingUnitKey}
+								{accountingUnitKey}
 								budget={current}
 								onUnapproved={() => void goto(budgetPath(current.key))}
 							/>
@@ -153,8 +174,8 @@
 
 		<Tabs.Content value="historie" class="flex flex-col gap-4 pt-2">
 			<BudgetHistory
-				accountingUnitKey={params.accountingUnitKey}
-				fiscalYearKey={params.fiscalYearKey}
+				{accountingUnitKey}
+				{fiscalYearKey}
 				currentKey={current?.key}
 			/>
 		</Tabs.Content>

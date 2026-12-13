@@ -11,8 +11,6 @@ public record Budget
     [MaxLength(10)]
     public required string Key { get; init; }
     
-    public decimal ExpectedAmount { get; set; }
-    
     [Length(0, 50)]
     public string? Title { get; set; }
     public string? Description { get; set; }

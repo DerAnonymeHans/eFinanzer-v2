@@ -2,7 +2,8 @@
 	import apiClient from '#lib/api/client.js';
 	import type { LoadFunctionResult } from '#lib/api/data-loading.svelte.js';
 	import type { operations } from '#lib/api/schema.js';
-	import type { BudgetGroup, PaymentType, ReceiptListItem, ReceiptPositionState } from '#lib/api/types.js';
+	import type { PaymentType, ReceiptListItem, ReceiptPositionState } from '#lib/api/types.js';
+	import type { PotGroup } from '#lib/texts/budget-pots.js';
 	import type { OffsetPagination, Page } from '#lib/components/pagination/pagination.js';
 	import { type CalendarDate, parseDate } from '@internationalized/date';
 	import type { DateRange } from 'bits-ui';
@@ -212,7 +213,7 @@
 		columns: ReceiptColumn[];
 		filter?: ReceiptsFilter;
 		/** Groups of the current budget, their pots are offered in the filter of the Topf column */
-		budgetPotGroups?: BudgetGroup[];
+		budgetPotGroups?: PotGroup[];
 		/** Changes after a receipt was saved, so the page is loaded again */
 		version: number;
 		/** Called with the number of a clicked receipt */
@@ -480,12 +481,7 @@
 			{/if}
 		</div>
 	{:else if column === 'budgetPot'}
-		<!-- Only standard receipts are booked on a pot -->
-		{#if receipt.budgetPot}
-			<span title={receipt.budgetPot.name ?? undefined}>{formatPotKey(receipt.budgetPot.key)}</span>
-		{:else}
-			<span class="text-muted-foreground">–</span>
-		{/if}
+		<span title={receipt.budgetPot.name ?? undefined}>{formatPotKey(receipt.budgetPot.key)}</span>
 	{:else if column === 'paymentType'}
 		{paymentTypeLabels[receipt.paymentType]}
 	{:else if column === 'amount'}
@@ -555,10 +551,10 @@
 					{/if}
 				</Select.Trigger>
 				<Select.Content>
-					{#each budgetPotGroups as group (group.key)}
+					{#each budgetPotGroups as group (group.id)}
 						{#if group.pots.length > 0}
 							<Select.Group>
-								<Select.GroupHeading>{group.name ?? group.key}</Select.GroupHeading>
+								<Select.GroupHeading>{group.heading}</Select.GroupHeading>
 								{#each group.pots as pot (pot.key)}
 									<Select.Item value={pot.key} label={formatPot(pot)} />
 								{/each}

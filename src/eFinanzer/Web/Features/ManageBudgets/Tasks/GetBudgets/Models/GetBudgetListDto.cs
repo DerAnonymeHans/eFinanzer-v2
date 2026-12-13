@@ -12,5 +12,12 @@ public record GetBudgetListDto
     public string? SetApprovedBy { get; init; }
     public DateTimeOffset? ApprovedAt { get; init; }
     public DateOnly? ValidFrom { get; init; }
-    public required decimal ExpectedAmount { get; init; }
+    /// <summary>
+    /// Sum of the amounts of all income pots
+    /// </summary>
+    public required decimal TotalIncome { get; init; }
+    /// <summary>
+    /// Sum of the amounts of all expenditure pots
+    /// </summary>
+    public required decimal TotalExpenditure { get; init; }
 }

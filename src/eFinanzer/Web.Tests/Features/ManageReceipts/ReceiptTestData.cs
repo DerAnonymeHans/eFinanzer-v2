@@ -37,10 +37,14 @@ public static class ReceiptTestData
 
     /// <summary>
     /// Gives each fiscal year arranged by <see cref="SeedFiscalYears"/> an approved budget valid from its start, which
-    /// contains the pot of the fiscal year. Receipts can only be booked on pots of the current budget.
+    /// contains the pot of the fiscal year and the fixed income pots. Receipts can only be booked on pots of the
+    /// current budget.
     /// </summary>
     public static async Task SeedCurrentBudgets(EFinanzerDbContext context, BudgetPots budgetPots, CancellationToken ct)
     {
+        (string AccountingUnitKey, string FiscalYearKey)[] fiscalYears = [("fsr", "2026"), ("fsr", "2027"), ("stura", "2026")];
+        context.AddRange(fiscalYears.SelectMany(x => FixedIncomePotKeys
+            .Select(key => BudgetPot(x.AccountingUnitKey, x.FiscalYearKey, key, BudgetPotType.Income))));
         context.AddRange(
             CurrentBudget("fsr", "2026", budgetPots.Fsr2026),
             CurrentBudget("fsr", "2027", budgetPots.Fsr2027),
@@ -49,7 +53,17 @@ public static class ReceiptTestData
     }
 
     /// <summary>
-    /// Approved budget valid from the start of its fiscal year with the given existing pots
+    /// Income pots every budget has to contain, Carryover and BudgetInstallment receipts are booked on them
+    /// </summary>
+    public static readonly string[] FixedIncomePotKeys = [CarryOverKey, BudgetInstallmentsKey];
+
+    // The method BudgetPot hides the entity in classes importing this one
+    public const string CarryOverKey = eFinanzer.Common.Database.Models.BudgetPot.CarryOverKey;
+    public const string BudgetInstallmentsKey = eFinanzer.Common.Database.Models.BudgetPot.BudgetInstallmentsKey;
+
+    /// <summary>
+    /// Approved budget valid from the start of its fiscal year with the given existing pots as expenditure pots and
+    /// the existing fixed income pots
     /// </summary>
     public static Budget CurrentBudget(string accountingUnitKey, string fiscalYearKey, params string[] potKeys) => new()
     {
@@ -63,22 +77,27 @@ public static class ReceiptTestData
         ValidFrom = new DateOnly(int.Parse(fiscalYearKey), 1, 1),
         Groups =
         [
-            new BudgetGroup
-            {
-                Key = "G1",
-                BudgetId = 0,
-                PotVersions = potKeys
-                    .Select(potKey => new BudgetPotVersion
-                    {
-                        BudgetPotKey = potKey,
-                        AccountingUnitKey = accountingUnitKey,
-                        FiscalYearKey = fiscalYearKey,
-                        Name = $"Topf {potKey}",
-                        BudgetGroupId = 0,
-                    })
-                    .ToList(),
-            },
+            BudgetGroup(accountingUnitKey, fiscalYearKey, BudgetPotType.Income, FixedIncomePotKeys),
+            BudgetGroup(accountingUnitKey, fiscalYearKey, BudgetPotType.Expenditure, potKeys),
         ],
+    };
+
+    private static BudgetGroup BudgetGroup(string accountingUnitKey, string fiscalYearKey, BudgetPotType type,
+        string[] potKeys) => new()
+    {
+        Key = "G1",
+        Type = type,
+        BudgetId = 0,
+        PotVersions = potKeys
+            .Select(potKey => new BudgetPotVersion
+            {
+                BudgetPotKey = potKey,
+                AccountingUnitKey = accountingUnitKey,
+                FiscalYearKey = fiscalYearKey,
+                Name = $"Topf {potKey}",
+                BudgetGroupId = 0,
+            })
+            .ToList(),
     };
 
     private static FiscalYear FiscalYear(string accountingUnitKey, string key) => new()
@@ -89,11 +108,13 @@ public static class ReceiptTestData
         EndDate = new DateOnly(int.Parse(key), 12, 31),
     };
 
-    public static BudgetPot BudgetPot(string accountingUnitKey, string fiscalYearKey, string key) => new()
+    public static BudgetPot BudgetPot(string accountingUnitKey, string fiscalYearKey, string key,
+        BudgetPotType type = BudgetPotType.Expenditure) => new()
     {
         Key = key,
         AccountingUnitKey = accountingUnitKey,
         FiscalYearKey = fiscalYearKey,
+        Type = type,
     };
 
     /// <summary>

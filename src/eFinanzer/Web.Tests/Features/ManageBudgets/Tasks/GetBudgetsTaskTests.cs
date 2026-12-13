@@ -1,4 +1,5 @@
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
 using eFinanzer.Common.Pagination;
 using eFinanzer.Common.Pagination.Errors;
 using eFinanzer.Common.Results.Errors;
@@ -55,6 +56,50 @@ public class GetBudgetsTaskTests(DatabaseFixture database) : DatabaseTest(databa
         // Latest fiscal year first, then latest start date, budgets without one last
         Assert.Equal(["2027/HH27", "2026/NT26", "2026/HH26", "2026/DRAFT"], Keys(result.Value));
         Assert.Equal(4, result.Value.TotalCount);
+    }
+
+    private static BudgetGroup Group(string key, BudgetPotType type, params (string PotKey, decimal Amount)[] pots) => new()
+    {
+        Key = key,
+        Type = type,
+        BudgetId = 0,
+        PotVersions = pots
+            .Select(x => new BudgetPotVersion
+            {
+                BudgetPotKey = x.PotKey,
+                AccountingUnitKey = "fsr",
+                FiscalYearKey = "2027",
+                Name = x.PotKey,
+                Amount = x.Amount,
+                BudgetGroupId = 0,
+                BudgetPot = BudgetPot("fsr", "2027", x.PotKey, type),
+            })
+            .ToList(),
+    };
+
+    [Fact]
+    public async Task GetAll_BudgetsWithPots_ReturnsTotalIncomeAndExpenditure()
+    {
+        // Arrange
+        Context.Budgets.Add(Budget("fsr", "2027", "NT27", "Nachtragshaushalt 2027", new DateOnly(2027, 6, 1)) with
+        {
+            Groups =
+            [
+                Group("G1", BudgetPotType.Income, (CarryOverKey, 100m), (BudgetInstallmentsKey, 250.5m)),
+                Group("G1", BudgetPotType.Expenditure, ("SOMM", 300m)),
+                Group("G2", BudgetPotType.Expenditure, ("WEIH", 20.25m), ("BUERO", 10m)),
+            ],
+        });
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.GetAll("fsr", new GetBudgetsFilter { FiscalYearKey = "2027" }, AllItems,
+            CancellationToken.None);
+
+        // Assert
+        // HH27 has no pots
+        Assert.Equal([("NT27", 350.5m, 330.25m), ("HH27", 0m, 0m)],
+            result.Value.Items.Select(x => (x.Key, x.TotalIncome, x.TotalExpenditure)));
     }
 
     [Fact]

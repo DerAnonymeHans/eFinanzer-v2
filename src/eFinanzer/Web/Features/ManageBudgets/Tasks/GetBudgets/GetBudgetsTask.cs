@@ -1,5 +1,6 @@
 using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
 using eFinanzer.Common.Pagination;
 using eFinanzer.Common.Pagination.Errors;
 using eFinanzer.Common.Results.Errors;
@@ -50,27 +51,40 @@ public class GetBudgetsTask(
                                          EF.Functions.ILike(x.Title!, pattern, SearchPattern.EscapeCharacter));
         }
 
+        // Projected before ordering, so the totals are loaded with the page
         var page = await budgets
-            .OrderByDescending(x => x.FiscalYear!.StartDate)
-            .ThenBy(x => x.ValidFrom == null)
-            .ThenByDescending(x => x.ValidFrom)
-            .ThenByDescending(x => x.CreatedAt)
-            .ThenBy(x => x.Key)
+            .Select(x => new
+            {
+                Budget = x,
+                FiscalYearStartDate = x.FiscalYear!.StartDate,
+                TotalIncome = context.BudgetPotVersions
+                    .Where(p => p.BudgetGroup!.BudgetId == x.Id && p.BudgetGroup.Type == BudgetPotType.Income)
+                    .Sum(p => p.Amount),
+                TotalExpenditure = context.BudgetPotVersions
+                    .Where(p => p.BudgetGroup!.BudgetId == x.Id && p.BudgetGroup.Type == BudgetPotType.Expenditure)
+                    .Sum(p => p.Amount),
+            })
+            .OrderByDescending(x => x.FiscalYearStartDate)
+            .ThenBy(x => x.Budget.ValidFrom == null)
+            .ThenByDescending(x => x.Budget.ValidFrom)
+            .ThenByDescending(x => x.Budget.CreatedAt)
+            .ThenBy(x => x.Budget.Key)
             .ToPage(pagination, ct);
 
         return page.Select(x => new GetBudgetListDto
             {
-                Key = x.Key,
-                AccountingUnitKey = x.AccountingUnitKey,
-                FiscalYearKey = x.FiscalYearKey,
-                Title = x.Title,
-                Description = x.Description,
-                CreatorId = x.CreatorId,
-                CreatedAt = x.CreatedAt,
-                SetApprovedBy = x.SetApprovedBy,
-                ApprovedAt = x.ApprovedAt,
-                ValidFrom = x.ValidFrom,
-                ExpectedAmount = x.ExpectedAmount,
+                Key = x.Budget.Key,
+                AccountingUnitKey = x.Budget.AccountingUnitKey,
+                FiscalYearKey = x.Budget.FiscalYearKey,
+                Title = x.Budget.Title,
+                Description = x.Budget.Description,
+                CreatorId = x.Budget.CreatorId,
+                CreatedAt = x.Budget.CreatedAt,
+                SetApprovedBy = x.Budget.SetApprovedBy,
+                ApprovedAt = x.Budget.ApprovedAt,
+                ValidFrom = x.Budget.ValidFrom,
+                TotalIncome = x.TotalIncome,
+                TotalExpenditure = x.TotalExpenditure,
             });
     }
 }

@@ -12,7 +12,7 @@ export interface GroupErrors {
 export interface PotErrors {
 	key?: string;
 	name?: string;
-	expenditureAmount?: string;
+	amount?: string;
 }
 
 /** Errors of the groups and pots of the BudgetTable, by their row key */

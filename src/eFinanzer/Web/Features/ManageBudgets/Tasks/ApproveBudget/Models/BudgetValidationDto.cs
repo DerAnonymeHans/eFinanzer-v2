@@ -32,7 +32,7 @@ public enum BudgetProblemType
     /// </summary>
     PotsWithReceiptsMissing,
     /// <summary>
-    /// The sum of the pot expenditures does not match the expected amount of the budget
+    /// The sum of the income pots does not match the sum of the expenditure pots
     /// </summary>
-    ExpectedAmountMismatch,
+    IncomeExpenditureMismatch,
 }

@@ -28,8 +28,7 @@ public class CreateBudgetTask(
         [
             BudgetValidation.ValidateKey(command.Key),
             BudgetValidation.ValidateTitle(command.Title),
-            BudgetValidation.ValidateGroups(command.Groups),
-            BudgetValidation.ValidateExpectedAmount(command.ExpectedAmount, command.Groups),
+            BudgetValidation.ValidateGroups(command.IncomeGroups, command.ExpenditureGroups),
         ];
         var failedValidation = validations.FirstOrDefault(x => x.IsError);
         if (failedValidation is not null)
@@ -43,7 +42,11 @@ public class CreateBudgetTask(
         if (await BudgetExists(command, ct))
             return new BudgetAlreadyExistsError(command.Key, command.AccountingUnitKey, command.FiscalYearKey);
 
-        await context.AddMissingPots(command.AccountingUnitKey, command.FiscalYearKey, command.Groups, ct);
+        var potsResult = await context.AddMissingPots(command.AccountingUnitKey, command.FiscalYearKey, budgetId: null,
+            command.IncomeGroups, command.ExpenditureGroups, ct);
+        if (potsResult.IsError)
+            return potsResult;
+
         context.Budgets.Add(new Budget
         {
             Key = command.Key,
@@ -54,8 +57,8 @@ public class CreateBudgetTask(
             Title = command.Title,
             Description = command.Description,
             ValidFrom = command.ValidFrom,
-            ExpectedAmount = command.ExpectedAmount,
-            Groups = BudgetMapper.ToEntities(command.Groups, command.AccountingUnitKey, command.FiscalYearKey),
+            Groups = BudgetMapper.ToEntities(command.IncomeGroups, command.ExpenditureGroups,
+                command.AccountingUnitKey, command.FiscalYearKey),
         });
         
         await context.SaveChangesAsync(ct);

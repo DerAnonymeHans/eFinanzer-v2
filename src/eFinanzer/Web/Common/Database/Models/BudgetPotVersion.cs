@@ -25,9 +25,11 @@ public record BudgetPotVersion
     
     public string? Description { get; init; }
 
-    public decimal ExpenditureAmount { get; init; }
-    
-    public bool IsDefault { get; init; }
+    /// <summary>
+    /// Planned income or expenditure, depending on the type of the pot. Counted
+    /// positive on both sides.
+    /// </summary>
+    public decimal Amount { get; init; }
 
     public required int BudgetGroupId { get; init; }
     public BudgetGroup? BudgetGroup { get; init; }

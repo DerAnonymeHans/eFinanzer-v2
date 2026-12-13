@@ -23,6 +23,7 @@ namespace eFinanzer.Migrations
                 .HasAnnotation("ProductVersion", "10.0.13")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "budget_pot_type", new[] { "expenditure", "income" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "payment_type", new[] { "bank", "cash" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_position_state", new[] { "completed", "payable", "planned" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_type", new[] { "budget_installment", "carryover", "standard" });
@@ -75,9 +76,6 @@ namespace eFinanzer.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
-                    b.Property<decimal>("ExpectedAmount")
-                        .HasColumnType("numeric");
-
                     b.Property<string>("FiscalYearKey")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -129,11 +127,14 @@ namespace eFinanzer.Migrations
                     b.Property<string>("Name")
                         .HasColumnType("text");
 
+                    b.Property<BudgetPotType>("Type")
+                        .HasColumnType("budget_pot_type");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BudgetId");
 
-                    b.HasIndex("Key", "BudgetId")
+                    b.HasIndex("Key", "BudgetId", "Type")
                         .IsUnique();
 
                     b.ToTable("BudgetGroups");
@@ -153,6 +154,9 @@ namespace eFinanzer.Migrations
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");
 
+                    b.Property<BudgetPotType>("Type")
+                        .HasColumnType("budget_pot_type");
+
                     b.HasKey("AccountingUnitKey", "FiscalYearKey", "Key");
 
                     b.ToTable("BudgetPots");
@@ -171,6 +175,9 @@ namespace eFinanzer.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric");
+
                     b.Property<int>("BudgetGroupId")
                         .HasColumnType("integer");
 
@@ -182,16 +189,10 @@ namespace eFinanzer.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
-                    b.Property<decimal>("ExpenditureAmount")
-                        .HasColumnType("numeric");
-
                     b.Property<string>("FiscalYearKey")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
-
-                    b.Property<bool>("IsDefault")
-                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -244,6 +245,7 @@ namespace eFinanzer.Migrations
                         .HasColumnType("character varying(10)");
 
                     b.Property<string>("BudgetPotKey")
+                        .IsRequired()
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");
 
@@ -510,7 +512,8 @@ namespace eFinanzer.Migrations
                     b.HasOne("eFinanzer.Common.Database.Models.BudgetPot", "BudgetPot")
                         .WithMany("Receipts")
                         .HasForeignKey("AccountingUnitKey", "FiscalYearKey", "BudgetPotKey")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("AccountingUnit");
 

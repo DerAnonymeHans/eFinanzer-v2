@@ -27,7 +27,7 @@
 			ValidFromInPast: 'Das Datum, ab dem der Haushaltsplan gilt, liegt in der Vergangenheit.',
 			PotsWithoutName: `Diese Töpfe haben keinen Namen: ${potKeys}`,
 			PotsWithReceiptsMissing: `Diese Töpfe haben Abrechnungen, fehlen aber im Haushaltsplan: ${potKeys}`,
-			ExpectedAmountMismatch: 'Die Ausgaben der Töpfe ergeben nicht den Gesamtbetrag.'
+			IncomeExpenditureMismatch: 'Die Einnahmen und die Ausgaben sind nicht gleich hoch.'
 		};
 		return texts[problem.type] ?? problem.message;
 	}

@@ -1,7 +1,8 @@
 <script lang="ts" module>
 	import apiClient from '#lib/api/client.js';
 	import type { LoadFunctionResult } from '#lib/api/data-loading.svelte.js';
-	import type { BudgetGroup, Receipt } from '#lib/api/types.js';
+	import type { Receipt } from '#lib/api/types.js';
+	import type { PotGroup } from '#lib/texts/budget-pots.js';
 
 	async function fetchReceipt(accountingUnitKey: string, fiscalYearKey: string, number: string): LoadFunctionResult<Receipt> {
 		const { data, response } = await apiClient.GET('/api/manage-receipts/get-receipt', {
@@ -31,7 +32,7 @@
 		/** Number of the receipt to show, creates a new one if undefined */
 		number?: string;
 		/** Groups of the current budget, their pots can be chosen */
-		budgetPotGroups: BudgetGroup[];
+		budgetPotGroups: PotGroup[];
 		/** Changes after the receipt was saved, so it is loaded again */
 		version: number;
 		/** Called after the receipt was saved, with its number */

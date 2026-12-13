@@ -3,28 +3,29 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import type { Budget, BudgetPot } from '#lib/api/types.js';
 import BudgetTable from './BudgetTable.svelte';
-import { toTableBudget } from './budget-rows.js';
+import { toTableBudget, type BudgetColumn, type BudgetSide } from './budget-rows.js';
 
-function pot(key: string, name: string, expenditureAmount: number, plannedBalance = 0): BudgetPot {
+type Groups = Budget['expenditureGroups'];
+
+function pot(key: string, name: string, amount: number, plannedBalance = 0): BudgetPot {
 	return {
 		key,
 		name,
-		expenditureAmount,
-		isDefault: false,
+		amount,
 		plannedBalance,
 		payableBalance: 0,
 		completedBalance: 0
 	};
 }
 
-const current: Budget['groups'] = [
+const current: Groups = [
 	{
 		key: 'G0001',
 		name: 'Veranstaltungen',
 		pots: [pot('SOMM', 'Sommerfest', 500, -160), pot('WEIH', 'Weihnachtsfeier', 200, -40)]
 	}
 ];
-const draft: Budget['groups'] = [
+const draft: Groups = [
 	{
 		key: 'G0001',
 		name: 'Veranstaltungen',
@@ -32,13 +33,15 @@ const draft: Budget['groups'] = [
 	}
 ];
 
-function budget(groups: Budget['groups'], label: string, columns: Parameters<typeof toTableBudget>[2]) {
-	return toTableBudget({ groups } as Budget, label, columns);
+/** The groups as the given side of a budget */
+function budget(groups: Groups, label: string, columns: BudgetColumn[], side: BudgetSide = 'expenditure') {
+	return toTableBudget({ incomeGroups: groups, expenditureGroups: groups } as Budget, side, label, columns);
 }
 
 test('shows the pots and the sums of their group in the given columns', async () => {
 	render(BudgetTable, {
-		reference: budget(current, 'Aktuell', ['expenditureAmount', 'plannedBalance'])
+		side: 'expenditure',
+		reference: budget(current, 'Aktuell', ['amount', 'plannedBalance'])
 	});
 
 	const groupRow = page.getByRole('row').filter({ hasText: 'Veranstaltungen' });
@@ -53,8 +56,9 @@ test('shows the pots and the sums of their group in the given columns', async ()
 
 test('compares budgets, pots a budget does not have are left empty', async () => {
 	render(BudgetTable, {
-		reference: budget(draft, 'Entwurf', ['expenditureAmount']),
-		comparisons: [budget(current, 'Aktuell', ['expenditureAmount', 'plannedBalance'])]
+		side: 'expenditure',
+		reference: budget(draft, 'Entwurf', ['amount']),
+		comparisons: [budget(current, 'Aktuell', ['amount', 'plannedBalance'])]
 	});
 
 	await expect.element(page.getByText('Entwurf', { exact: true })).toBeInTheDocument();
@@ -71,10 +75,10 @@ test('compares budgets, pots a budget does not have are left empty', async () =>
 
 test('updates the sums of a group while editing', async () => {
 	// Bound by the parent in the app, so the budget has to be reactive
-	const reference = $state(budget(current, 'Aktuell', ['expenditureAmount']));
-	render(BudgetTable, { reference, editable: true });
+	const reference = $state(budget(current, 'Aktuell', ['amount']));
+	render(BudgetTable, { side: 'expenditure', reference, editable: true });
 
-	const amount = page.getByLabelText('Ausgaben von Topf 2 der Gruppe 1');
+	const amount = page.getByLabelText('Betrag von Ausgabe 2 der Gruppe 1');
 	await userEvent.clear(amount);
 	await userEvent.type(amount, '300');
 
@@ -83,35 +87,35 @@ test('updates the sums of a group while editing', async () => {
 });
 
 test('adds pots and groups while editing', async () => {
-	const reference = $state(budget(current, 'Aktuell', ['expenditureAmount']));
-	render(BudgetTable, { reference, editable: true });
+	const reference = $state(budget(current, 'Aktuell', ['amount']));
+	render(BudgetTable, { side: 'expenditure', reference, editable: true });
 
-	await page.getByRole('button', { name: 'Topf zur Gruppe 1 hinzufügen' }).click();
-	await expect.element(page.getByLabelText('Name von Topf 3 der Gruppe 1')).toBeInTheDocument();
+	await page.getByRole('button', { name: 'Ausgabe zur Gruppe 1 hinzufügen' }).click();
+	await expect.element(page.getByLabelText('Name von Ausgabe 3 der Gruppe 1')).toBeInTheDocument();
 
-	await page.getByRole('button', { name: 'Topf ohne Gruppe hinzufügen' }).click();
-	await expect.element(page.getByLabelText('Name von Topf 1', { exact: true })).toBeInTheDocument();
+	await page.getByRole('button', { name: 'Ausgabe ohne Gruppe hinzufügen' }).click();
+	await expect.element(page.getByLabelText('Name von Ausgabe 1', { exact: true })).toBeInTheDocument();
 
 	await page.getByRole('button', { name: 'Gruppe hinzufügen', exact: true }).click();
 	await expect.element(page.getByLabelText('Schlüssel der Gruppe 2')).toHaveValue('');
-	await expect.element(page.getByLabelText('Name von Topf 1 der Gruppe 2')).toBeInTheDocument();
+	await expect.element(page.getByLabelText('Name von Ausgabe 1 der Gruppe 2')).toBeInTheDocument();
 });
 
 test('suggests the keys of new groups and pots from their names until a key is entered', async () => {
-	const reference = $state(budget([], 'Neu', ['expenditureAmount']));
-	render(BudgetTable, { reference, editable: true });
+	const reference = $state(budget([], 'Neu', ['amount']));
+	render(BudgetTable, { side: 'expenditure', reference, editable: true });
 
 	await page.getByRole('button', { name: 'Gruppe hinzufügen', exact: true }).click();
 	await userEvent.type(page.getByLabelText('Name der Gruppe 1'), 'Feste & Feiern');
 	await expect.element(page.getByLabelText('Schlüssel der Gruppe 1')).toHaveValue('FesFe');
 
-	const potKey = page.getByLabelText('Schlüssel von Topf 1 der Gruppe 1');
-	await userEvent.type(page.getByLabelText('Name von Topf 1 der Gruppe 1'), 'Sommerfest');
+	const potKey = page.getByLabelText('Schlüssel von Ausgabe 1 der Gruppe 1');
+	await userEvent.type(page.getByLabelText('Name von Ausgabe 1 der Gruppe 1'), 'Sommerfest');
 	await expect.element(potKey).toHaveValue('Somme');
 
 	// An entered key is kept when the name changes
 	await userEvent.fill(potKey, 'SOM');
-	await userEvent.type(page.getByLabelText('Name von Topf 1 der Gruppe 1'), ' 2027');
+	await userEvent.type(page.getByLabelText('Name von Ausgabe 1 der Gruppe 1'), ' 2027');
 	await expect.element(potKey).toHaveValue('SOM');
 	// The prefixes are shown, but are not part of the key
 	await expect.element(page.getByText('G-', { exact: true })).toBeInTheDocument();
@@ -119,17 +123,17 @@ test('suggests the keys of new groups and pots from their names until a key is e
 });
 
 test('keeps the keys of existing pots', async () => {
-	const reference = $state(budget(current, 'Aktuell', ['expenditureAmount']));
-	render(BudgetTable, { reference, editable: true });
+	const reference = $state(budget(current, 'Aktuell', ['amount']));
+	render(BudgetTable, { side: 'expenditure', reference, editable: true });
 
-	const key = page.getByLabelText('Schlüssel von Topf 1 der Gruppe 1');
+	const key = page.getByLabelText('Schlüssel von Ausgabe 1 der Gruppe 1');
 	await expect.element(key).toHaveAttribute('readonly');
-	await userEvent.type(page.getByLabelText('Name von Topf 1 der Gruppe 1'), ' neu');
+	await userEvent.type(page.getByLabelText('Name von Ausgabe 1 der Gruppe 1'), ' neu');
 	await expect.element(key).toHaveValue('SOMM');
 });
 
 test('shows the pots of the default group without a group row', async () => {
-	const groups: Budget['groups'] = [
+	const groups: Groups = [
 		{ key: 'G0000', name: null, pots: [pot('BUER', 'Büro', 100)] },
 		{
 			key: 'G0001',
@@ -138,7 +142,8 @@ test('shows the pots of the default group without a group row', async () => {
 		}
 	];
 	render(BudgetTable, {
-		reference: budget(groups, 'Aktuell', ['expenditureAmount'])
+		side: 'expenditure',
+		reference: budget(groups, 'Aktuell', ['amount'])
 	});
 
 	// Header, the pot without group, the group row and its pot
@@ -151,8 +156,9 @@ test('shows the pots of the default group without a group row', async () => {
 
 test('shows the difference of the reference to a compared budget', async () => {
 	render(BudgetTable, {
-		reference: budget(draft, 'Entwurf', ['expenditureAmount']),
-		comparisons: [budget(current, 'Aktuell', ['expenditureAmount', 'difference'])]
+		side: 'expenditure',
+		reference: budget(draft, 'Entwurf', ['amount']),
+		comparisons: [budget(current, 'Aktuell', ['amount', 'difference'])]
 	});
 
 	// 600 in the reference instead of 500
@@ -174,14 +180,15 @@ test('shows the difference of the reference to a compared budget', async () => {
 });
 
 test('shows the descriptions of the pots', async () => {
-	const groups: Budget['groups'] = [
+	const groups: Groups = [
 		{
 			key: 'G0000',
 			pots: [{ ...pot('BUER', 'Büro', 100), description: 'Papier und Toner' }]
 		}
 	];
 	render(BudgetTable, {
-		reference: budget(groups, 'Aktuell', ['description', 'expenditureAmount'])
+		side: 'expenditure',
+		reference: budget(groups, 'Aktuell', ['description', 'amount'])
 	});
 
 	await expect.element(page.getByText('Beschreibung')).toBeInTheDocument();
@@ -189,9 +196,10 @@ test('shows the descriptions of the pots', async () => {
 });
 
 test('lets the user choose the columns of a compared budget', async () => {
-	const comparison = $state(budget(current, 'Aktuell', ['expenditureAmount']));
+	const comparison = $state(budget(current, 'Aktuell', ['amount']));
 	render(BudgetTable, {
-		reference: budget(draft, 'Entwurf', ['expenditureAmount']),
+		side: 'expenditure',
+		reference: budget(draft, 'Entwurf', ['amount']),
 		comparisons: [comparison],
 		onComparisonColumnsChange: (_index: number, columns: typeof comparison.columns) => (comparison.columns = columns)
 	});
@@ -201,7 +209,7 @@ test('lets the user choose the columns of a compared budget', async () => {
 	await page.getByLabelText('Differenz').click();
 	// The second header row names the columns
 	await expect.element(page.getByRole('row').nth(1)).toHaveTextContent('Ist-Stand Erledigt');
-	expect(comparison.columns).toEqual(['expenditureAmount', 'difference', 'completedBalance']);
+	expect(comparison.columns).toEqual(['amount', 'difference', 'completedBalance']);
 
 	// The last column can't be removed
 	await page.getByLabelText('Ist-Stand erledigt').click();
@@ -210,7 +218,7 @@ test('lets the user choose the columns of a compared budget', async () => {
 });
 
 test('colors balances red that spent more than planned', async () => {
-	const groups: Budget['groups'] = [
+	const groups: Groups = [
 		{
 			key: 'G0001',
 			name: 'Veranstaltungen',
@@ -218,7 +226,8 @@ test('colors balances red that spent more than planned', async () => {
 		}
 	];
 	render(BudgetTable, {
-		reference: budget(groups, 'Aktuell', ['expenditureAmount', 'plannedBalance'])
+		side: 'expenditure',
+		reference: budget(groups, 'Aktuell', ['amount', 'plannedBalance'])
 	});
 
 	await expect.element(page.getByRole('cell', { name: '150,00 €', exact: true })).toHaveClass(/text-destructive/);
@@ -231,7 +240,7 @@ test('colors balances red that spent more than planned', async () => {
 });
 
 test('sums all pots of each budget in the last row', async () => {
-	const reference: Budget['groups'] = [
+	const reference: Groups = [
 		{ key: 'G0000', pots: [pot('ALLG', 'Allgemein', 50, -80)] },
 		{
 			key: 'G0001',
@@ -239,7 +248,7 @@ test('sums all pots of each budget in the last row', async () => {
 			pots: [pot('SOMM', 'Sommerfest', 100, -150), pot('WEIH', 'Weihnachtsfeier', 200, -20)]
 		}
 	];
-	const compared: Budget['groups'] = [
+	const compared: Groups = [
 		{
 			key: 'G0001',
 			name: 'Veranstaltungen',
@@ -247,8 +256,9 @@ test('sums all pots of each budget in the last row', async () => {
 		}
 	];
 	render(BudgetTable, {
-		reference: budget(reference, 'Entwurf', ['expenditureAmount', 'plannedBalance']),
-		comparisons: [budget(compared, 'Aktuell', ['expenditureAmount', 'difference'])]
+		side: 'expenditure',
+		reference: budget(reference, 'Entwurf', ['amount', 'plannedBalance']),
+		comparisons: [budget(compared, 'Aktuell', ['amount', 'difference'])]
 	});
 
 	const sumRow = page.getByRole('row').filter({ hasText: 'Summe' });
@@ -262,8 +272,9 @@ test('sums all pots of each budget in the last row', async () => {
 });
 
 test('lets the user choose the columns of the reference without comparing', async () => {
-	const reference = $state(budget(current, 'Aktuell', ['expenditureAmount', 'plannedBalance']));
+	const reference = $state(budget(current, 'Aktuell', ['amount', 'plannedBalance']));
 	render(BudgetTable, {
+		side: 'expenditure',
 		reference,
 		onReferenceColumnsChange: (columns: typeof reference.columns) => (reference.columns = columns)
 	});
@@ -275,10 +286,11 @@ test('lets the user choose the columns of the reference without comparing', asyn
 });
 
 test('lets the user hide the description and balances of the reference while comparing', async () => {
-	const reference = $state(budget(draft, 'Entwurf', ['description', 'expenditureAmount', 'plannedBalance']));
+	const reference = $state(budget(draft, 'Entwurf', ['description', 'amount', 'plannedBalance']));
 	render(BudgetTable, {
+		side: 'expenditure',
 		reference,
-		comparisons: [budget(current, 'Aktuell', ['expenditureAmount'])],
+		comparisons: [budget(current, 'Aktuell', ['amount'])],
 		onReferenceColumnsChange: (columns: typeof reference.columns) => (reference.columns = columns)
 	});
 
@@ -290,5 +302,33 @@ test('lets the user hide the description and balances of the reference while com
 	await page.getByLabelText('Beschreibung').click();
 	await page.getByLabelText('Ist-Stand Geplant').click();
 	await page.getByLabelText('Ist-Stand Erledigt').click();
-	expect(reference.columns).toEqual(['expenditureAmount', 'completedBalance']);
+	expect(reference.columns).toEqual(['amount', 'completedBalance']);
+});
+
+test('shows the income side with its own texts and money received as positive', async () => {
+	const groups: Groups = [{ key: 'G0000', pots: [pot('Ueber', 'Übertrag', 100, 150), pot('SPEN', 'Spenden', 60, 20)] }];
+	render(BudgetTable, {
+		side: 'income',
+		reference: budget(groups, 'Aktuell', ['amount', 'plannedBalance'], 'income')
+	});
+
+	await expect.element(page.getByText('Einnahmen', { exact: true })).toBeInTheDocument();
+	// Less income than planned is marked, more is not: the opposite of the expenditures
+	await expect.element(page.getByRole('cell', { name: '150,00 €', exact: true })).not.toHaveClass(/text-destructive/);
+	await expect.element(page.getByRole('cell', { name: '20,00 €', exact: true })).toHaveClass(/text-destructive/);
+	await expect.element(page.getByRole('row').filter({ hasText: 'Summe' })).toHaveTextContent('170,00 €');
+});
+
+test('keeps the fixed income pots while editing', async () => {
+	const groups: Groups = [{ key: 'G0000', pots: [pot('Ueber', 'Übertrag', 100), pot('SPEN', 'Spenden', 50)] }];
+	const reference = $state(budget(groups, 'Aktuell', ['amount'], 'income'));
+	render(BudgetTable, { side: 'income', reference, editable: true });
+
+	// Shown as the badge of the receipt type instead of a key that could be changed
+	await expect.element(page.getByLabelText('Schlüssel von Einnahme 1')).not.toBeInTheDocument();
+	await expect.element(page.getByText('Übertrag', { exact: true })).toBeInTheDocument();
+	await expect.element(page.getByText('T-Ueber')).not.toBeInTheDocument();
+	await expect.element(page.getByLabelText('Betrag von Einnahme 1')).toHaveValue('100,00');
+	await expect.element(page.getByRole('button', { name: 'Einnahme 1 entfernen' })).not.toBeInTheDocument();
+	await expect.element(page.getByRole('button', { name: 'Einnahme 2 entfernen' })).toBeInTheDocument();
 });

@@ -7,6 +7,7 @@ using eFinanzer.Features.ManageBudgets.Tasks.CreateBudget.Models;
 using eFinanzer.Features.ManageBudgets.Tasks.GetBudget;
 using eFinanzer.Tests.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
+using static eFinanzer.Tests.Features.ManageBudgets.BudgetTestData;
 using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 
 namespace eFinanzer.Tests.Features.ManageBudgets.Tasks;
@@ -27,21 +28,40 @@ public class GetBudgetTaskTests(DatabaseFixture database) : DatabaseTest(databas
             FiscalYearKey = "2026",
             Key = "HH26",
             CreatorId = "alice",
-            ExpectedAmount = 700m,
-            Groups =
+            IncomeGroups = [FixedIncomeGroup(carryOver: 200m, budgetInstallments: 500m)],
+            ExpenditureGroups =
             [
                 new BudgetGroupInput
                 {
-                    Key = "G1",
+                    // Same key as the income group
+                    Key = "E1",
+                    Name = "Ausgaben",
                     Pots =
                     [
-                        new BudgetPotInput { Key = "SOMM", Name = "Sommerfest", Expenditure = 500m, IsDefault = true },
-                        new BudgetPotInput { Key = "P26", Name = "Büro", Expenditure = 200m },
+                        new BudgetPotInput { Key = "SOMM", Name = "Sommerfest", Amount = 500m },
+                        new BudgetPotInput { Key = "P26", Name = "Büro", Amount = 200m },
                     ],
                 },
             ],
         }, TestContext.Current.CancellationToken);
         Assert.True(created.IsSuccess);
+    }
+
+    [Fact]
+    public async Task Get_BudgetWithBothSides_ReturnsIncomeAndExpenditureGroupsSeparately()
+    {
+        // Act
+        var result = await MyTask.Get("fsr", "2026", "HH26", CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var incomeGroup = Assert.Single(result.Value.IncomeGroups);
+        Assert.Equal(("E1", "Einnahmen"), (incomeGroup.Key, incomeGroup.Name));
+        Assert.Equal([(CarryOverKey, 200m), (BudgetInstallmentsKey, 500m)], incomeGroup.Pots.Select(x => (x.Key, x.Amount)));
+
+        var expenditureGroup = Assert.Single(result.Value.ExpenditureGroups);
+        Assert.Equal(("E1", "Ausgaben"), (expenditureGroup.Key, expenditureGroup.Name));
+        Assert.Equal([("SOMM", 500m), ("P26", 200m)], expenditureGroup.Pots.Select(x => (x.Key, x.Amount)));
     }
 
     [Fact]
@@ -56,6 +76,7 @@ public class GetBudgetTaskTests(DatabaseFixture database) : DatabaseTest(databas
                 Position("Deko", -15m, ReceiptPositionState.Completed) with { DepositAmount = -50m },
             ]),
             Receipt("A1B", "SOMM", positions: [Position("Musik", -5m, ReceiptPositionState.Completed)]),
+            Receipt("A1D", CarryOverKey, positions: [Position("Übertrag", 150m)]) with { Type = ReceiptType.Carryover },
             // Same pot key in another fiscal year does not count
             Receipt("A1C", "SOMM", "fsr", "2027", Position("Andere", -999m)) with
             {
@@ -68,18 +89,19 @@ public class GetBudgetTaskTests(DatabaseFixture database) : DatabaseTest(databas
 
         // Assert
         Assert.True(result.IsSuccess);
-        var pots = Assert.Single(result.Value.Groups).Pots;
+        var pots = Assert.Single(result.Value.ExpenditureGroups).Pots;
         var sommerfest = Assert.Single(pots, x => x.Key == "SOMM");
         Assert.Equal(-160m, sommerfest.PlannedBalance);
         Assert.Equal(-60m, sommerfest.PayableBalance);
         Assert.Equal(-20m, sommerfest.CompletedBalance);
-        Assert.True(sommerfest.IsDefault);
 
         var buero = Assert.Single(pots, x => x.Key == "P26");
         Assert.Equal(0m, buero.PlannedBalance);
         Assert.Equal(0m, buero.PayableBalance);
         Assert.Equal(0m, buero.CompletedBalance);
-        Assert.Equal(700m, result.Value.ExpectedAmount);
+
+        var carryOver = Assert.Single(Assert.Single(result.Value.IncomeGroups).Pots, x => x.Key == CarryOverKey);
+        Assert.Equal(150m, carryOver.CompletedBalance);
     }
 
     // FixedTimeProvider.DefaultNow is 2026-10-19

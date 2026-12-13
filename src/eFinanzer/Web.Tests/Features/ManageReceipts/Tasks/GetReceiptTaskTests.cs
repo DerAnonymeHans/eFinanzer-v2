@@ -43,6 +43,7 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
             new BudgetGroup
             {
                 Key = "G1",
+                Type = BudgetPotType.Expenditure,
                 BudgetId = 0,
                 PotVersions =
                 [

@@ -69,20 +69,42 @@ public static partial class ReceiptValidation
     }
 
     /// <summary>
-    /// Standard receipts are booked on a budget pot, Carryover and BudgetInstallment receipts are not
+    /// Fixed income pot the receipts of the type are booked on, null if the pot is chosen by the client
+    /// </summary>
+    public static string? GetFixedBudgetPotKey(ReceiptType type) => type switch
+    {
+        ReceiptType.Carryover => BudgetPot.CarryOverKey,
+        ReceiptType.BudgetInstallment => BudgetPot.BudgetInstallmentsKey,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Standard receipts are booked on a pot chosen by the client, which must not be one of the fixed income pots.
+    /// Carryover and BudgetInstallment receipts are always booked on their fixed income pot, so no pot may be given.
     /// </summary>
     public static Result ValidateBudgetPot(ReceiptType type, string? budgetPotKey)
     {
-        var requiresBudgetPot = type == ReceiptType.Standard;
+        if (GetFixedBudgetPotKey(type) is not null)
+        {
+            return budgetPotKey is null
+                ? Result.Ok()
+                : new InvalidInputError("BudgetPotKey", $"BudgetPotKey must not be set for {type} receipts");
+        }
 
-        if (requiresBudgetPot && string.IsNullOrWhiteSpace(budgetPotKey))
+        if (string.IsNullOrWhiteSpace(budgetPotKey))
             return new InvalidInputError("BudgetPotKey", $"BudgetPotKey is required for {type} receipts");
 
-        if (!requiresBudgetPot && budgetPotKey is not null)
-            return new InvalidInputError("BudgetPotKey", $"BudgetPotKey must not be set for {type} receipts");
+        if (BudgetValidation.RequiredIncomePotKeys.Contains(budgetPotKey))
+            return new InvalidInputError("BudgetPotKey", $"Budget pot '{budgetPotKey}' can't be used for {type} receipts");
 
         return Result.Ok();
     }
+
+    /// <summary>
+    /// Pot the receipt is booked on. Only valid after <see cref="ValidateBudgetPot"/> succeeded.
+    /// </summary>
+    public static string ResolveBudgetPotKey(ReceiptType type, string? budgetPotKey)
+        => GetFixedBudgetPotKey(type) ?? budgetPotKey!;
 
     public static Result ValidateReceiver(ReceiptReceiverDto? receiver)
     {
@@ -144,14 +166,15 @@ public static partial class ReceiptValidation
     }
 
     /// <summary>
-    /// The receipt must lie within its fiscal year and its budget pot, if any, must be part of the current budget of
-    /// that fiscal year. Pots of drafts and of budgets that are not current yet or anymore can't be booked on.
+    /// The receipt must lie within its fiscal year and its budget pot must be part of the current budget of that
+    /// fiscal year. Pots of drafts and of budgets that are not current yet or anymore can't be booked on, so a fiscal
+    /// year without current budget has no receipts.
     /// </summary>
     /// <param name="existingBudgetPotKey">
     /// Pot the receipt is booked on already, which it may keep even if the current budget no longer contains it
     /// </param>
     public static async Task<Result> ValidateReferences(this EFinanzerDbContext context, string accountingUnitKey,
-        string fiscalYearKey, DateOnly receiptAt, string? budgetPotKey, string? existingBudgetPotKey, DateOnly today,
+        string fiscalYearKey, DateOnly receiptAt, string budgetPotKey, string? existingBudgetPotKey, DateOnly today,
         CancellationToken ct)
     {
         var fiscalYear = await context.FiscalYears
@@ -164,7 +187,7 @@ public static partial class ReceiptValidation
         if (receiptAt < fiscalYear.StartDate || receiptAt > fiscalYear.EndDate)
             return new InvalidInputError("ReceiptAt", $"ReceiptAt must be within the fiscal year ({fiscalYear.StartDate:yyyy-MM-dd} to {fiscalYear.EndDate:yyyy-MM-dd})");
 
-        if (budgetPotKey is null || budgetPotKey == existingBudgetPotKey)
+        if (budgetPotKey == existingBudgetPotKey)
             return Result.Ok();
 
         var currentBudgetId = await context.GetCurrentBudgets(accountingUnitKey, fiscalYearKey, today)

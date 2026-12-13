@@ -24,8 +24,9 @@ public class CreateBudgetEndpoint : IEndpoint
         public string? Title { get; init; }
         public string? Description { get; init; }
         public DateOnly? ValidFrom { get; init; }
-        public decimal ExpectedAmount { get; init; }
-        public required BudgetGroupInput[] Groups { get; init; }
+        /// <inheritdoc cref="CreateBudgetCommand.IncomeGroups"/>
+        public required BudgetGroupInput[] IncomeGroups { get; init; }
+        public required BudgetGroupInput[] ExpenditureGroups { get; init; }
     }
 
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -57,8 +58,8 @@ public class CreateBudgetEndpoint : IEndpoint
             Title = request.Title,
             Description = request.Description,
             ValidFrom = request.ValidFrom,
-            ExpectedAmount = request.ExpectedAmount,
-            Groups = request.Groups,
+            IncomeGroups = request.IncomeGroups,
+            ExpenditureGroups = request.ExpenditureGroups,
         };
 
         var result = await task.Create(command, ct);

@@ -46,8 +46,9 @@ public class UpdateReceiptTask(
             return new NotFoundError(nameof(Receipt), $"{command.AccountingUnitKey}/{command.FiscalYearKey}/{number}");
 
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
+        var budgetPotKey = ReceiptValidation.ResolveBudgetPotKey(command.Type, command.BudgetPotKey);
         var referenceValidation = await context.ValidateReferences(command.AccountingUnitKey, command.FiscalYearKey,
-            command.ReceiptAt, command.BudgetPotKey, receipt.BudgetPotKey, today, ct);
+            command.ReceiptAt, budgetPotKey, receipt.BudgetPotKey, today, ct);
         if (referenceValidation.IsError)
             return referenceValidation;
 
@@ -67,7 +68,7 @@ public class UpdateReceiptTask(
         receipt.PaymentType = command.PaymentType;
         receipt.Type = command.Type;
         receipt.Receiver = command.Receiver?.ToEntity();
-        receipt.BudgetPotKey = command.BudgetPotKey;
+        receipt.BudgetPotKey = budgetPotKey;
         context.Entry(receipt).Property(x => x.UpdatedAt).CurrentValue = now;
 
         var keptPositionIds = positions.Where(x => x.Id is not null).Select(x => x.Id!.Value).ToHashSet();

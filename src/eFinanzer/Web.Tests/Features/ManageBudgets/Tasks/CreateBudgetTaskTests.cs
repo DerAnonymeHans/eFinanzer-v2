@@ -1,4 +1,5 @@
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageBudgets.Models;
 using eFinanzer.Features.ManageBudgets.Tasks.CreateBudget;
@@ -7,6 +8,7 @@ using eFinanzer.Features.ManageBudgets.Tasks.CreateBudget.Models;
 using eFinanzer.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using static eFinanzer.Tests.Features.ManageBudgets.BudgetTestData;
 using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 
 namespace eFinanzer.Tests.Features.ManageBudgets.Tasks;
@@ -27,8 +29,8 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         Title = "Haushalt 2026",
         Description = "Erster Entwurf",
         ValidFrom = new DateOnly(2026, 1, 1),
-        ExpectedAmount = 700m,
-        Groups =
+        IncomeGroups = [FixedIncomeGroup(carryOver: 200m, budgetInstallments: 500m)],
+        ExpenditureGroups =
         [
             new BudgetGroupInput
             {
@@ -36,12 +38,18 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
                 Name = "Veranstaltungen",
                 Pots =
                 [
-                    new BudgetPotInput { Key = "SOMM", Name = "Sommerfest", Description = "Getränke", Expenditure = 500m, IsDefault = true },
-                    new BudgetPotInput { Key = "WEIH", Name = "Weihnachtsfeier", Expenditure = 200m },
+                    new BudgetPotInput { Key = "SOMM", Name = "Sommerfest", Description = "Getränke", Amount = 500m },
+                    new BudgetPotInput { Key = "WEIH", Name = "Weihnachtsfeier", Amount = 200m },
                 ],
             },
             new BudgetGroupInput { Key = "G2", Name = "Verwaltung", Pots = [new BudgetPotInput { Key = "BUERO", Name = "Büro" }] },
         ],
+    };
+
+    private static BudgetGroupInput Group(string key, params string[] potKeys) => new()
+    {
+        Key = key,
+        Pots = potKeys.Select(potKey => new BudgetPotInput { Key = potKey }).ToArray(),
     };
 
     public override async ValueTask InitializeAsync()
@@ -49,6 +57,10 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         await base.InitializeAsync();
         await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
     }
+
+    private async Task<Dictionary<string, BudgetPotType>> LoadPotTypes() => await Context.BudgetPots
+        .Where(x => x.AccountingUnitKey == "fsr" && x.FiscalYearKey == "2026")
+        .ToDictionaryAsync(x => x.Key, x => x.Type, TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task Create_ValidCommand_StoresBudgetWithGroupsAndPots()
@@ -66,23 +78,30 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         Assert.Equal(FixedTimeProvider.DefaultNow, budget.CreatedAt);
         Assert.Equal("Haushalt 2026", budget.Title);
         Assert.Equal(new DateOnly(2026, 1, 1), budget.ValidFrom);
-        Assert.Equal(700m, budget.ExpectedAmount);
         Assert.Null(budget.ApprovedAt);
 
-        var groups = budget.Groups!.OrderBy(x => x.Key).ToList();
-        Assert.Equal(["G1", "G2"], groups.Select(x => x.Key));
-        var sommerfest = Assert.Single(groups[0].PotVersions!, x => x.BudgetPotKey == "SOMM");
+        var incomeGroup = Assert.Single(budget.Groups!, x => x.Type == BudgetPotType.Income);
+        Assert.Equal("E1", incomeGroup.Key);
+        Assert.Equal(500m, Assert.Single(incomeGroup.PotVersions!, x => x.BudgetPotKey == BudgetInstallmentsKey).Amount);
+        Assert.Equal(200m, Assert.Single(incomeGroup.PotVersions!, x => x.BudgetPotKey == CarryOverKey).Amount);
+
+        var expenditureGroups = budget.Groups!.Where(x => x.Type == BudgetPotType.Expenditure).OrderBy(x => x.Key).ToList();
+        Assert.Equal(["G1", "G2"], expenditureGroups.Select(x => x.Key));
+        var sommerfest = Assert.Single(expenditureGroups[0].PotVersions!, x => x.BudgetPotKey == "SOMM");
         Assert.Equal("Sommerfest", sommerfest.Name);
         Assert.Equal("Getränke", sommerfest.Description);
-        Assert.Equal(500m, sommerfest.ExpenditureAmount);
-        Assert.True(sommerfest.IsDefault);
-        Assert.Single(groups.SelectMany(x => x.PotVersions!), x => x.IsDefault);
+        Assert.Equal(500m, sommerfest.Amount);
 
-        var potKeys = await Context.BudgetPots
-            .Where(x => x.AccountingUnitKey == "fsr" && x.FiscalYearKey == "2026")
-            .Select(x => x.Key)
-            .ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(["BUERO", "P26", "SOMM", "WEIH"], potKeys.Order());
+        // P26 already existed and is not part of the budget
+        Assert.Equal(new Dictionary<string, BudgetPotType>
+        {
+            [CarryOverKey] = BudgetPotType.Income,
+            [BudgetInstallmentsKey] = BudgetPotType.Income,
+            ["SOMM"] = BudgetPotType.Expenditure,
+            ["WEIH"] = BudgetPotType.Expenditure,
+            ["BUERO"] = BudgetPotType.Expenditure,
+            ["P26"] = BudgetPotType.Expenditure,
+        }, await LoadPotTypes());
     }
 
     [Fact]
@@ -93,14 +112,44 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         {
             Title = null,
             ValidFrom = null,
-            ExpectedAmount = 0m,
-            Groups = [new BudgetGroupInput { Key = "G1", Pots = [new BudgetPotInput { Key = "SOMM" }] }],
+            IncomeGroups = [Group("E1", CarryOverKey, BudgetInstallmentsKey)],
+            ExpenditureGroups = [Group("G1", "SOMM")],
         }, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);
-        var pot = await Context.BudgetPotVersions.SingleAsync(TestContext.Current.CancellationToken);
-        Assert.Equal("", pot.Name);
+        var pots = await Context.BudgetPotVersions.ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(3, pots.Count);
+        Assert.All(pots, x => Assert.Equal("", x.Name));
+    }
+
+    [Fact]
+    public async Task Create_IncomeNotMatchingExpenditure_IsStored()
+    {
+        // Act
+        var result = await MyTask.Create(ValidCommand with { IncomeGroups = [FixedIncomeGroup(carryOver: 1m)] },
+            CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.True(await Context.Budgets.AnyAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Create_SameGroupKeyOnBothSides_StoresBothGroups()
+    {
+        // Act
+        var result = await MyTask.Create(ValidCommand with
+        {
+            IncomeGroups = [FixedIncomeGroup() with { Key = "G1" }],
+            ExpenditureGroups = [Group("G1", "SOMM")],
+        }, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var groups = await Context.BudgetGroups.ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal([("G1", BudgetPotType.Income), ("G1", BudgetPotType.Expenditure)],
+            groups.OrderBy(x => x.Type).Select(x => (x.Key, x.Type)));
     }
 
     [Fact]
@@ -109,16 +158,79 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         // Act
         var result = await MyTask.Create(ValidCommand with
         {
-            ExpectedAmount = 0m,
-            Groups = [new BudgetGroupInput { Key = "G1", Pots = [new BudgetPotInput { Key = "P26", Name = "Bestehend" }] }],
+            ExpenditureGroups = [new BudgetGroupInput { Key = "G1", Pots = [new BudgetPotInput { Key = "P26", Name = "Bestehend" }] }],
         }, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal(1, await Context.BudgetPots.CountAsync(x => x.AccountingUnitKey == "fsr" && x.FiscalYearKey == "2026",
+        Assert.Equal(1, await Context.BudgetPots.CountAsync(x => x.AccountingUnitKey == "fsr" && x.FiscalYearKey == "2026" && x.Key == "P26",
             TestContext.Current.CancellationToken));
-        var version = await Context.BudgetPotVersions.SingleAsync(TestContext.Current.CancellationToken);
-        Assert.Equal("P26", version.BudgetPotKey);
+        var version = await Context.BudgetPotVersions.SingleAsync(x => x.BudgetPotKey == "P26", TestContext.Current.CancellationToken);
+        Assert.Equal("Bestehend", version.Name);
+    }
+
+    [Fact]
+    public async Task Create_UnusedPotOfOtherSide_ChangesTypeOfPot()
+    {
+        // Act
+        // P26 is an expenditure pot without budgets and receipts
+        var result = await MyTask.Create(ValidCommand with
+        {
+            IncomeGroups = [FixedIncomeGroup(), Group("E2", "P26")],
+        }, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(BudgetPotType.Income, (await LoadPotTypes())["P26"]);
+    }
+
+    [Fact]
+    public async Task Create_PotOfOtherSideWithReceipts_ReturnsInvalidInputAndKeepsType()
+    {
+        // Arrange
+        Context.Receipts.Add(Receipt("A1A", "P26"));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Create(ValidCommand with
+        {
+            IncomeGroups = [FixedIncomeGroup(), Group("E2", "P26")],
+        }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("IncomeGroups", error.Field);
+        Assert.False(await Context.Budgets.AnyAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(BudgetPotType.Expenditure, (await LoadPotTypes())["P26"]);
+    }
+
+    public static TheoryData<string, CreateBudgetCommand> PotTypeConflicts => new()
+    {
+        // SOMM is an expenditure pot of the first budget
+        { "IncomeGroups", ValidCommand with { IncomeGroups = [FixedIncomeGroup(), Group("E2", "SOMM")], ExpenditureGroups = [] } },
+        // SPEND is an income pot of the first budget
+        { "ExpenditureGroups", ValidCommand with { ExpenditureGroups = [Group("G1", "SPEND")] } },
+    };
+
+    [Theory]
+    [MemberData(nameof(PotTypeConflicts))]
+    public async Task Create_PotOfOtherSideInOtherBudget_ReturnsInvalidInputAndKeepsType(string field, CreateBudgetCommand command)
+    {
+        // Arrange
+        Assert.True((await MyTask.Create(ValidCommand with
+        {
+            IncomeGroups = [FixedIncomeGroup(), Group("E2", "SPEND")],
+        }, CancellationToken.None)).IsSuccess);
+        var potTypes = await LoadPotTypes();
+
+        // Act
+        var result = await MyTask.Create(command with { Key = "NT26" }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal(field, error.Field);
+        Assert.Equal(["HH26"], await Context.Budgets.Select(x => x.Key).ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(potTypes, await LoadPotTypes());
     }
 
     [Fact]
@@ -163,32 +275,25 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         { "Key", ValidCommand with { Key = "ABCDEFGHIJK" } },
         { "Key", ValidCommand with { Key = "HH 26" } },
         { "Title", ValidCommand with { Title = new string('x', 51) } },
-        { "ExpectedAmount", ValidCommand with { ExpectedAmount = 699.99m } },
-        { "ExpectedAmount", ValidCommand with { ExpectedAmount = 0m } },
-        { "Groups", ValidCommand with { Groups = null! } },
-        { "Groups[1].Key", ValidCommand with { Groups = [ValidCommand.Groups[0], ValidCommand.Groups[0] with { Pots = [] }] } },
-        { "Groups[0].Key", ValidCommand with { Groups = [new BudgetGroupInput { Key = "G12345", Pots = [] }] } },
-        { "Groups[0].Name", ValidCommand with { Groups = [new BudgetGroupInput { Key = "G1", Name = new string('x', 151), Pots = [] }] } },
-        { "Groups[0].Pots[0].Key", ValidCommand with { Groups = [new BudgetGroupInput { Key = "G1", Pots = [new BudgetPotInput { Key = "" }] }] } },
-        { "Groups[0].Pots[0].Name", ValidCommand with { Groups = [new BudgetGroupInput { Key = "G1", Pots = [new BudgetPotInput { Key = "P", Name = new string('x', 151) }] }] } },
+        { "IncomeGroups", ValidCommand with { IncomeGroups = null! } },
+        { "ExpenditureGroups", ValidCommand with { ExpenditureGroups = null! } },
+        // Every budget needs both fixed income pots
+        { "IncomeGroups", ValidCommand with { IncomeGroups = [] } },
+        { "IncomeGroups", ValidCommand with { IncomeGroups = [Group("E1", CarryOverKey)] } },
+        { "IncomeGroups", ValidCommand with { IncomeGroups = [Group("E1", BudgetInstallmentsKey)] } },
+        // The fixed pots have to be income pots
+        { "IncomeGroups", ValidCommand with { IncomeGroups = [Group("E1", CarryOverKey)], ExpenditureGroups = [Group("G1", BudgetInstallmentsKey)] } },
+        { "IncomeGroups[1].Key", ValidCommand with { IncomeGroups = [FixedIncomeGroup(), Group("E1")] } },
+        { "ExpenditureGroups[1].Key", ValidCommand with { ExpenditureGroups = [Group("G1", "SOMM"), Group("G1")] } },
+        { "ExpenditureGroups[0].Key", ValidCommand with { ExpenditureGroups = [Group("G12345")] } },
+        { "ExpenditureGroups[0].Name", ValidCommand with { ExpenditureGroups = [Group("G1") with { Name = new string('x', 151) }] } },
+        { "ExpenditureGroups[0].Pots", ValidCommand with { ExpenditureGroups = [Group("G1") with { Pots = null! }] } },
+        { "ExpenditureGroups[0].Pots[0].Key", ValidCommand with { ExpenditureGroups = [Group("G1", "")] } },
+        { "ExpenditureGroups[0].Pots[0].Name", ValidCommand with { ExpenditureGroups = [new BudgetGroupInput { Key = "G1", Pots = [new BudgetPotInput { Key = "P", Name = new string('x', 151) }] }] } },
         // A pot may only be in one group of a budget
-        { "Groups[1].Pots[0].Key", ValidCommand with
-        {
-            Groups =
-            [
-                new BudgetGroupInput { Key = "G1", Pots = [new BudgetPotInput { Key = "SOMM" }] },
-                new BudgetGroupInput { Key = "G2", Pots = [new BudgetPotInput { Key = "SOMM" }] },
-            ],
-        } },
-        // Only one pot of a budget may be the default, also across groups
-        { "Groups[1].Pots[0].IsDefault", ValidCommand with
-        {
-            Groups =
-            [
-                new BudgetGroupInput { Key = "G1", Pots = [new BudgetPotInput { Key = "SOMM", IsDefault = true }] },
-                new BudgetGroupInput { Key = "G2", Pots = [new BudgetPotInput { Key = "WEIH", IsDefault = true }] },
-            ],
-        } },
+        { "ExpenditureGroups[1].Pots[0].Key", ValidCommand with { ExpenditureGroups = [Group("G1", "SOMM"), Group("G2", "SOMM")] } },
+        // Also across the sides
+        { "ExpenditureGroups[0].Pots[0].Key", ValidCommand with { IncomeGroups = [FixedIncomeGroup(), Group("E2", "SOMM")], ExpenditureGroups = [Group("G1", "SOMM")] } },
     };
 
     [Theory]

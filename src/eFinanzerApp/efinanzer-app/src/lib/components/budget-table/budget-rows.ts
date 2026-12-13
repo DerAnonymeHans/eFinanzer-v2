@@ -1,6 +1,10 @@
 import type { Budget } from '#lib/api/types.js';
+import { FIXED_INCOME_POTS, isFixedIncomePot } from '#lib/texts/budget-pots.js';
 import { formatAmountInput, parseAmount } from '#lib/texts/money.js';
 import { suggestKey } from './key-suggestion.js';
+
+/** The sides of a budget, each is shown in a BudgetTable of its own */
+export type BudgetSide = 'income' | 'expenditure';
 
 /** A pot of a budget as shown and edited in the BudgetTable, the amount as entered by the user */
 export interface BudgetPotRow {
@@ -11,17 +15,18 @@ export interface BudgetPotRow {
 	keyManual: boolean;
 	/** The pot already exists in the Haushaltsjahr, receipts may refer to its key, so it can't be changed */
 	keyLocked: boolean;
+	/** One of the income pots every budget has, it can't be removed */
+	fixed: boolean;
 	name: string;
 	/** Not shown in the table yet, kept so saving does not drop it */
 	description: string | null;
-	expenditureAmount: string;
-	/** Not shown in the table yet, kept so saving does not drop it */
-	isDefault: boolean;
+	/** Planned income or expenditure, depending on the side of the pot */
+	amount: string;
 }
 
 export interface BudgetGroupRow {
 	rowKey: number;
-	/** Identifies the group within its budget, groups of different budgets with the same key are compared */
+	/** Identifies the group within its side of the budget, groups of different budgets with the same key are compared */
 	key: string;
 	/** The key was entered by the user, otherwise it is suggested from the name */
 	keyManual: boolean;
@@ -42,16 +47,15 @@ export interface PotBalances {
 }
 
 /**
- * Columns a budget can show in the BudgetTable, next to the key and name of the pots. The difference compares the
- * expenditure of a compared budget with the one of the reference.
+ * Columns a budget can show in the BudgetTable, next to the key and name of the pots. The amount is the planned income
+ * or expenditure, the difference compares the one of a compared budget with the one of the reference.
  */
-export type BudgetColumn =
-	'description' | 'expenditureAmount' | 'difference' | 'plannedBalance' | 'payableBalance' | 'completedBalance';
+export type BudgetColumn = 'description' | 'amount' | 'difference' | 'plannedBalance' | 'payableBalance' | 'completedBalance';
 
 /** Order of the columns of a budget, whatever order they were chosen in */
 export const BUDGET_COLUMN_ORDER: BudgetColumn[] = [
 	'description',
-	'expenditureAmount',
+	'amount',
 	'difference',
 	'plannedBalance',
 	'payableBalance',
@@ -68,7 +72,7 @@ export interface BudgetRef {
 	key: string;
 }
 
-/** A budget shown in the BudgetTable */
+/** One side of a budget shown in the BudgetTable */
 export interface BudgetTableBudget {
 	/** Shown above its columns when budgets are compared */
 	label: string;
@@ -96,11 +100,11 @@ let nextRowKey = 0;
 export const createRowKey = () => nextRowKey++;
 
 /**
- * The groups with the default group first, it is added if the budget has none.
+ * The groups of a side with the default group first, it is added if the side has none.
  * @param keysLocked Whether the pots exist in the Haushaltsjahr being edited, so their keys can't be changed. Not
  * the case for a budget of another Haushaltsjahr used as template.
  */
-export function toGroupRows(groups: Budget['groups'], { keysLocked = true } = {}): BudgetGroupRow[] {
+export function toGroupRows(groups: Budget['incomeGroups'], { keysLocked = true } = {}): BudgetGroupRow[] {
 	const rows = groups.map((group) => ({
 		rowKey: createRowKey(),
 		key: group.key,
@@ -111,11 +115,11 @@ export function toGroupRows(groups: Budget['groups'], { keysLocked = true } = {}
 			rowKey: createRowKey(),
 			key: pot.key,
 			keyManual: true,
-			keyLocked: keysLocked,
+			keyLocked: keysLocked || isFixedIncomePot(pot.key),
+			fixed: isFixedIncomePot(pot.key),
 			name: pot.name,
 			description: pot.description ?? null,
-			expenditureAmount: formatAmountInput(pot.expenditureAmount),
-			isDefault: pot.isDefault
+			amount: formatAmountInput(pot.amount)
 		}))
 	}));
 	const defaultGroup = rows.find(isDefaultGroup) ?? createDefaultGroupRow([]);
@@ -126,7 +130,7 @@ export function toGroupRows(groups: Budget['groups'], { keysLocked = true } = {}
  * Balances of the pots by their key. By key, so a pot keeps its balance while editing and a new pot continuing one of
  * another budget of the Haushaltsjahr shows it too.
  */
-export function balancesByPotKey(groups: Budget['groups']): Record<string, PotBalances> {
+export function balancesByPotKey(groups: Budget['incomeGroups']): Record<string, PotBalances> {
 	return Object.fromEntries(
 		groups.flatMap((group) =>
 			group.pots.map((pot) => [
@@ -141,14 +145,33 @@ export function balancesByPotKey(groups: Budget['groups']): Record<string, PotBa
 	);
 }
 
-/** A budget with its groups and pots as shown in the BudgetTable */
-export function toTableBudget(budget: Budget, label: string, columns: BudgetColumn[]): BudgetTableBudget {
+/** The groups of a side of the budget */
+export const groupsOf = (budget: Budget, side: BudgetSide) =>
+	side === 'income' ? budget.incomeGroups : budget.expenditureGroups;
+
+/** A side of a budget with its groups and pots as shown in the BudgetTable */
+export function toTableBudget(
+	budget: Budget,
+	side: BudgetSide,
+	label: string,
+	columns: BudgetColumn[]
+): BudgetTableBudget {
+	const groups = groupsOf(budget, side);
 	return {
 		label,
-		groups: toGroupRows(budget.groups),
-		balances: balancesByPotKey(budget.groups),
+		groups: toGroupRows(groups),
+		balances: balancesByPotKey(groups),
 		columns
 	};
+}
+
+/** Sum of the planned amounts of all pots of a side of the budget */
+export function plannedTotal(budget: Budget, side: BudgetSide): number {
+	// In cents, so adding up amounts like 0,10 does not leave a rounding error
+	const cents = groupsOf(budget, side)
+		.flatMap((group) => group.pots)
+		.reduce((sum, pot) => sum + Math.round(Number(pot.amount) * 100), 0);
+	return cents / 100;
 }
 
 /** Invalid amounts count as 0 until corrected */
@@ -160,11 +183,27 @@ export function createPotRow(): BudgetPotRow {
 		key: '',
 		keyManual: false,
 		keyLocked: false,
+		fixed: false,
 		name: '',
 		description: null,
-		expenditureAmount: '',
-		isDefault: false
+		amount: ''
 	};
+}
+
+/** The income side of a new budget: the pots every budget has, without a group */
+export function createIncomeGroupRows(): BudgetGroupRow[] {
+	return [
+		createDefaultGroupRow(
+			FIXED_INCOME_POTS.map((pot) => ({
+				...createPotRow(),
+				key: pot.key,
+				keyManual: true,
+				keyLocked: true,
+				fixed: true,
+				name: pot.name
+			}))
+		)
+	];
 }
 
 export function createGroupRow(): BudgetGroupRow {

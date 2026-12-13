@@ -1,3 +1,4 @@
+using eFinanzer.Common.Database.Models;
 using eFinanzer.Features.ManageBudgets.Models;
 
 namespace eFinanzer.Features.ManageBudgets.Tasks.UpdateBudget.Models;
@@ -11,11 +12,12 @@ public record UpdateBudgetCommand
     public string? Description { get; init; }
     public DateOnly? ValidFrom { get; init; }
     /// <summary>
-        /// Has to match the sum of the expenditures of all pots
-        /// </summary>
-        public decimal ExpectedAmount { get; init; }
-    /// <summary>
-    /// Replaces all groups and pots of the budget
+    /// Replaces all income groups and pots of the budget. Has to contain the pots
+    /// <see cref="BudgetPot.CarryOverKey"/> and <see cref="BudgetPot.BudgetInstallmentsKey"/>.
     /// </summary>
-    public required BudgetGroupInput[] Groups { get; init; }
+    public required BudgetGroupInput[] IncomeGroups { get; init; }
+    /// <summary>
+    /// Replaces all expenditure groups and pots of the budget
+    /// </summary>
+    public required BudgetGroupInput[] ExpenditureGroups { get; init; }
 }

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageBudgets.Models;
 
@@ -6,7 +7,7 @@ namespace eFinanzer.Features.ManageBudgets;
 
 /// <summary>
 /// Input constraints of a budget, shared by the create and update tasks. Budgets may be incomplete until they are
-/// approved, so apart from the amounts only what the database needs is checked here.
+/// approved, so apart from the fixed income pots only what the database needs is checked here.
 /// </summary>
 public static partial class BudgetValidation
 {
@@ -30,19 +31,44 @@ public static partial class BudgetValidation
         return Result.Ok();
     }
 
-    public static Result ValidateGroups(BudgetGroupInput[]? groups)
-    {
-        if (groups is null)
-            return new InvalidInputError("Groups", "Groups must be given, an empty list is allowed");
+    /// <summary>
+    /// Pots every budget has to contain on its income side, as the Carryover and BudgetInstallment receipts are booked
+    /// on them
+    /// </summary>
+    public static readonly string[] RequiredIncomePotKeys = [BudgetPot.CarryOverKey, BudgetPot.BudgetInstallmentsKey];
 
-        var groupKeys = new HashSet<string>();
+    public static Result ValidateGroups(BudgetGroupInput[]? incomeGroups, BudgetGroupInput[]? expenditureGroups)
+    {
         // A pot can only be in one group of a budget, otherwise its data in the budget would be ambiguous
         var potKeys = new HashSet<string>();
-        string? defaultPotKey = null;
+
+        var incomeValidation = ValidateGroups("IncomeGroups", incomeGroups, potKeys);
+        if (incomeValidation.IsError)
+            return incomeValidation;
+
+        // Checked before the expenditure groups, so that a fixed pot on the wrong side is reported as missing income
+        // pot instead of as duplicate
+        var missingIncomePotKey = RequiredIncomePotKeys.FirstOrDefault(x => !potKeys.Contains(x));
+        if (missingIncomePotKey is not null)
+            return new InvalidInputError("IncomeGroups", $"The income pot '{missingIncomePotKey}' is required");
+
+        return ValidateGroups("ExpenditureGroups", expenditureGroups, potKeys);
+    }
+
+    /// <param name="field">Name of the validated side, used in the field name of errors</param>
+    /// <param name="groups">Groups of the validated side</param>
+    /// <param name="potKeys">Pot keys of the sides validated so far, extended by the ones of this side</param>
+    private static Result ValidateGroups(string field, BudgetGroupInput[]? groups, HashSet<string> potKeys)
+    {
+        if (groups is null)
+            return new InvalidInputError(field, $"{field} must be given, an empty list is allowed");
+
+        // Both sides may use the same group keys
+        var groupKeys = new HashSet<string>();
         for (var i = 0; i < groups.Length; i++)
         {
             var group = groups[i];
-            var groupField = $"Groups[{i}]";
+            var groupField = $"{field}[{i}]";
 
             var keyValidation = ValidateKey($"{groupField}.Key", group.Key, GroupKeyMaxLength);
             if (keyValidation.IsError)
@@ -71,30 +97,8 @@ public static partial class BudgetValidation
 
                 if (pot.Name?.Length > PotNameMaxLength)
                     return new InvalidInputError($"{potField}.Name", $"Name must not be longer than {PotNameMaxLength} characters");
-
-                if (pot.IsDefault)
-                {
-                    if (defaultPotKey is not null)
-                        return new InvalidInputError($"{potField}.IsDefault",
-                            $"Only one pot of a budget may be the default, pot '{defaultPotKey}' already is");
-                    defaultPotKey = pot.Key;
-                }
             }
         }
-
-        return Result.Ok();
-    }
-
-    /// <summary>
-    /// The expenditures of all pots have to add up to the expected amount of the budget
-    /// </summary>
-    public static Result ValidateExpectedAmount(decimal expectedAmount, BudgetGroupInput[]? groups)
-    {
-        // Missing groups or pots are reported by ValidateGroups
-        var potSum = groups?.SelectMany(x => x.Pots ?? []).Sum(x => x.Expenditure) ?? 0m;
-        if (potSum != expectedAmount)
-            return new InvalidInputError("ExpectedAmount",
-                $"Expected amount {expectedAmount} does not match the sum of the pot expenditures {potSum}");
 
         return Result.Ok();
     }

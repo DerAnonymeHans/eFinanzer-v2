@@ -1,4 +1,5 @@
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageBudgets.Models;
 using eFinanzer.Features.ManageBudgets.Tasks.CreateBudget;
@@ -8,6 +9,7 @@ using eFinanzer.Features.ManageBudgets.Tasks.UpdateBudget.Errors;
 using eFinanzer.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using static eFinanzer.Tests.Features.ManageBudgets.BudgetTestData;
 using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 
 namespace eFinanzer.Tests.Features.ManageBudgets.Tasks;
@@ -21,7 +23,7 @@ public class DeleteBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         await base.InitializeAsync();
         await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
 
-        // SOMM and WEIH are introduced by the budget, P26 already existed
+        // SOMM, WEIH and the fixed income pots are introduced by the budget, P26 already existed
         var created = await new CreateBudgetTask(Database.CreateContext(), new FixedTimeProvider(),
             NullLogger<CreateBudgetTask>.Instance).Create(new CreateBudgetCommand
         {
@@ -29,16 +31,16 @@ public class DeleteBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
             FiscalYearKey = "2026",
             Key = "HH26",
             CreatorId = "alice",
-            ExpectedAmount = 700m,
-            Groups =
+            IncomeGroups = [FixedIncomeGroup(carryOver: 200m, budgetInstallments: 500m)],
+            ExpenditureGroups =
             [
                 new BudgetGroupInput
                 {
                     Key = "G1",
                     Pots =
                     [
-                        new BudgetPotInput { Key = "SOMM", Expenditure = 500m },
-                        new BudgetPotInput { Key = "WEIH", Expenditure = 200m },
+                        new BudgetPotInput { Key = "SOMM", Amount = 500m },
+                        new BudgetPotInput { Key = "WEIH", Amount = 200m },
                     ],
                 },
                 new BudgetGroupInput { Key = "G2", Pots = [new BudgetPotInput { Key = "P26" }] },
@@ -83,6 +85,7 @@ public class DeleteBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
                 new BudgetGroup
                 {
                     Key = "G1",
+                    Type = BudgetPotType.Expenditure,
                     BudgetId = 0,
                     PotVersions = [new BudgetPotVersion { BudgetPotKey = "SOMM", AccountingUnitKey = "fsr", FiscalYearKey = "2026", Name = "Sommer", BudgetGroupId = 0 }],
                 },
@@ -114,7 +117,7 @@ public class DeleteBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         // Assert
         Assert.Equal(new BudgetAlreadyApprovedError("HH26", "fsr", "2026"), result.Error);
         Assert.True(await Context.Budgets.AnyAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(["P26", "SOMM", "WEIH"], await LoadPotKeys());
+        Assert.Equal([BudgetInstallmentsKey, "P26", "SOMM", CarryOverKey, "WEIH"], await LoadPotKeys());
     }
 
     [Fact]

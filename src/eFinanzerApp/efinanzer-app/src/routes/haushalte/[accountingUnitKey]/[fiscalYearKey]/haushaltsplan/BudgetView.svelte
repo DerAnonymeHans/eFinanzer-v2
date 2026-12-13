@@ -4,7 +4,7 @@
 	/** A read only budget shows what was planned next to what was spent */
 	const VIEW_COLUMNS: BudgetColumn[] = [
 		'description',
-		'expenditureAmount',
+		'amount',
 		'plannedBalance',
 		'payableBalance',
 		'completedBalance'
@@ -22,7 +22,8 @@
 	import BudgetTable from '#lib/components/budget-table/BudgetTable.svelte';
 	import CompareBudgetButton from './CompareBudgetButton.svelte';
 	import type { BudgetComparisons } from './comparisons.svelte.js';
-	import { toTableBudget } from '#lib/components/budget-table/budget-rows.js';
+	import { nonDefaultColumns } from './budget-comparison-url.js';
+	import { plannedTotal, toTableBudget } from '#lib/components/budget-table/budget-rows.js';
 
 	interface Props {
 		budget: Budget;
@@ -41,13 +42,31 @@
 
 	const name = $derived(budget.title?.trim() || budget.key);
 	/** The user can hide the description and the actual amounts while comparing */
-	let referenceColumns = $state(VIEW_COLUMNS);
-	const reference = $derived(toTableBudget(budget, name, referenceColumns));
+	const referenceColumns = $derived(comparisons.referenceColumns ?? VIEW_COLUMNS);
+
+	function setReferenceColumns(columns: BudgetColumn[]) {
+		comparisons.referenceColumns = nonDefaultColumns(columns, VIEW_COLUMNS);
+	}
+	const income = $derived(toTableBudget(budget, 'income', name, referenceColumns));
+	const expenditure = $derived(toTableBudget(budget, 'expenditure', name, referenceColumns));
+	const totalIncome = $derived(plannedTotal(budget, 'income'));
+	const totalExpenditure = $derived(plannedTotal(budget, 'expenditure'));
 	/** The budget itself can't be compared with */
 	const excluded = $derived([...comparisons.entries, { fiscalYearKey, key: budget.key }]);
 </script>
 
-<div class="flex min-w-0 flex-col gap-4">
+<!-- Shown at the side of both tables, a compared budget is always added to both -->
+{#snippet compareButton()}
+	<CompareBudgetButton
+		{accountingUnitKey}
+		{fiscalYears}
+		initialFiscalYearKey={fiscalYearKey}
+		{excluded}
+		onAdd={comparisons.add}
+	/>
+{/snippet}
+
+<div class="flex min-w-0 flex-col gap-6">
 	<Card.Root size="sm">
 		<Card.Header>
 			<Card.Title class="flex flex-wrap items-center gap-2 text-lg">
@@ -65,10 +84,22 @@
 					<dt class="text-muted-foreground">Gültig ab</dt>
 					<dd class="font-medium">{budget.validFrom ? formatDate(budget.validFrom) : '–'}</dd>
 				</div>
-				<div>
-					<dt class="text-muted-foreground">Gesamtbetrag</dt>
-					<dd class="font-medium tabular-nums">{formatMoney(budget.expectedAmount)}</dd>
-				</div>
+				<!-- Income and expenditure of an approved budget are equal, only a draft can differ -->
+				{#if totalIncome === totalExpenditure}
+					<div>
+						<dt class="text-muted-foreground">Größe</dt>
+						<dd class="font-medium tabular-nums">{formatMoney(totalIncome)}</dd>
+					</div>
+				{:else}
+					<div>
+						<dt class="text-muted-foreground">Einnahmen</dt>
+						<dd class="font-medium tabular-nums">{formatMoney(totalIncome)}</dd>
+					</div>
+					<div>
+						<dt class="text-muted-foreground">Ausgaben</dt>
+						<dd class="font-medium tabular-nums">{formatMoney(totalExpenditure)}</dd>
+					</div>
+				{/if}
 				<div>
 					<dt class="text-muted-foreground">Erstellt</dt>
 					<dd class="font-medium">
@@ -91,21 +122,29 @@
 		</Card.Content>
 	</Card.Root>
 
-	<BudgetTable
-		{reference}
-		comparisons={comparisons.budgets}
-		onRemoveComparison={comparisons.remove}
-		onComparisonColumnsChange={comparisons.setColumns}
-		onReferenceColumnsChange={(columns) => (referenceColumns = columns)}
-	>
-		{#snippet sideAction()}
-			<CompareBudgetButton
-				{accountingUnitKey}
-				{fiscalYears}
-				initialFiscalYearKey={fiscalYearKey}
-				{excluded}
-				onAdd={comparisons.add}
-			/>
-		{/snippet}
-	</BudgetTable>
+	<section class="flex flex-col gap-3" aria-labelledby="budget-income-heading">
+		<h2 id="budget-income-heading" class="text-lg font-semibold">Einnahmen</h2>
+		<BudgetTable
+			side="income"
+			reference={income}
+			comparisons={comparisons.budgets('income')}
+			onRemoveComparison={comparisons.remove}
+			onComparisonColumnsChange={comparisons.setColumns}
+			onReferenceColumnsChange={setReferenceColumns}
+			sideAction={compareButton}
+		/>
+	</section>
+
+	<section class="flex flex-col gap-3" aria-labelledby="budget-expenditure-heading">
+		<h2 id="budget-expenditure-heading" class="text-lg font-semibold">Ausgaben</h2>
+		<BudgetTable
+			side="expenditure"
+			reference={expenditure}
+			comparisons={comparisons.budgets('expenditure')}
+			onRemoveComparison={comparisons.remove}
+			onComparisonColumnsChange={comparisons.setColumns}
+			onReferenceColumnsChange={setReferenceColumns}
+			sideAction={compareButton}
+		/>
+	</section>
 </div>

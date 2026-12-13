@@ -54,22 +54,38 @@ function listItem(key: string, title: string, approved: boolean): BudgetListItem
 		approvedAt: approved ? '2026-12-01T10:00:00Z' : null,
 		setApprovedBy: approved ? 'mmuster' : null,
 		validFrom: '2027-01-01',
-		expectedAmount: 700
+		totalIncome: 700,
+		totalExpenditure: 700
 	};
 }
 
 function budget(key: string, title: string, approved: boolean): Budget {
 	return {
 		...listItem(key, title, approved),
-		groups: [
+		incomeGroups: [
+			{
+				key: 'G0000',
+				pots: [
+					{ key: 'Ueber', name: 'Übertrag', amount: 0, plannedBalance: 0, payableBalance: 0, completedBalance: 0 },
+					{
+						key: 'HRate',
+						name: 'Haushaltsrate',
+						amount: 700,
+						plannedBalance: 350,
+						payableBalance: 350,
+						completedBalance: 350
+					}
+				]
+			}
+		],
+		expenditureGroups: [
 			{
 				key: 'G0000',
 				pots: [
 					{
 						key: 'SOMM',
 						name: 'Sommerfest',
-						expenditureAmount: 700,
-						isDefault: false,
+						amount: 700,
 						plannedBalance: -160,
 						payableBalance: -60,
 						completedBalance: -20
@@ -90,6 +106,7 @@ beforeEach(async () => {
 	vi.mocked(goto).mockClear();
 	api.PUT.mockReset();
 	currentKey = 'HP';
+	appState.page.url = new URL('http://localhost/haushalte/fsr-dit/2027/haushaltsplan');
 	budgets = {
 		HP: budget('HP', 'Haushaltsplan 2027', true),
 		N1: budget('N1', 'Nachtrag 1', false)
@@ -142,9 +159,51 @@ test('shows the current budget read only with its balances', async () => {
 	await expect.element(page.getByText('Beschlossen', { exact: true }).first()).toBeInTheDocument();
 	await expect.element(page.getByText('Aktuell', { exact: true }).last()).toBeInTheDocument();
 	await expect.element(page.getByRole('row').filter({ hasText: 'Sommerfest' })).toHaveTextContent('20,00 €');
+	// Income and expenditure are shown in tables of their own, money received is positive like money spent
+	await expect.element(page.getByRole('heading', { name: 'Einnahmen' })).toBeInTheDocument();
+	await expect.element(page.getByRole('heading', { name: 'Ausgaben' })).toBeInTheDocument();
+	// Both sides of an approved budget are equal, so the summary only names its size
+	await expect.element(page.getByText('Größe', { exact: true })).toBeInTheDocument();
+	await expect.element(page.getByRole('row').filter({ hasText: 'Haushaltsrate' })).toHaveTextContent('350,00 €');
 	await expect.element(page.getByRole('textbox')).not.toBeInTheDocument();
 	// Approved budgets can't be changed
 	await expect.element(page.getByRole('link', { name: 'Bearbeiten' })).not.toBeInTheDocument();
+});
+
+test('restores the compared budgets and the chosen columns from the URL', async () => {
+	// The reference shows amount and completed balance, N1 is compared with amount and planned balance
+	const param = btoa('{"c":"ae","p":[["N1","ap"]]}').replace(/=+$/, '');
+	appState.page.url = new URL(`http://localhost/haushalte/fsr-dit/2027/haushaltsplan?vergleich=${param}`);
+	render(OverviewPage, overviewParams);
+
+	// Added to the tables of both sides
+	const income = page.getByRole('region', { name: 'Einnahmen' });
+	const expenditure = page.getByRole('region', { name: 'Ausgaben' });
+	await expect.element(income.getByText('Nachtrag 1', { exact: true }).first()).toBeInTheDocument();
+	await expect.element(expenditure.getByText('Nachtrag 1', { exact: true }).first()).toBeInTheDocument();
+	await expect.element(expenditure.getByText('Ist-Stand Erledigt')).toBeInTheDocument();
+	await expect.element(expenditure.getByText('Ist-Stand Geplant')).toBeInTheDocument();
+	await expect.element(expenditure.getByText('Ist-Stand Offen')).not.toBeInTheDocument();
+	await expect.element(expenditure.getByText('Beschreibung')).not.toBeInTheDocument();
+	// Nothing changed, so the URL is left as it is
+	expect(goto).not.toHaveBeenCalled();
+});
+
+test('keeps an added comparison when the navigation that stores it in the URL replaces the params', async () => {
+	const { rerender } = render(OverviewPage, overviewParams);
+
+	await page.getByRole('button', { name: 'Vergleichen' }).first().click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Nachtrag 1' }).click();
+	const expenditure = page.getByRole('region', { name: 'Ausgaben' });
+	await expect.element(expenditure.getByText('Nachtrag 1', { exact: true }).first()).toBeInTheDocument();
+	const getCalls = api.GET.mock.calls.length;
+
+	// SvelteKit passes new params with the same keys after every navigation, also one that only changes the query
+	await rerender({ params: { accountingUnitKey: 'fsr-dit', fiscalYearKey: '2027' } } as never);
+
+	await expect.element(expenditure.getByText('Nachtrag 1', { exact: true }).first()).toBeInTheDocument();
+	// The current budget is not loaded again either
+	expect(api.GET.mock.calls.slice(getCalls).map((call) => call[0])).toEqual([]);
 });
 
 test('tells when no budget applies yet', async () => {
@@ -200,8 +259,17 @@ test('edits an unapproved budget', async () => {
 	});
 	expect(body).toMatchObject({
 		title: 'Erster Nachtrag',
-		expectedAmount: 700,
-		validFrom: '2027-01-01'
+		validFrom: '2027-01-01',
+		incomeGroups: [
+			{
+				key: 'G0000',
+				pots: [
+					{ key: 'Ueber', name: 'Übertrag', amount: 0 },
+					{ key: 'HRate', name: 'Haushaltsrate', amount: 700 }
+				]
+			}
+		],
+		expenditureGroups: [{ key: 'G0000', pots: [{ key: 'SOMM', name: 'Sommerfest', amount: 700 }] }]
 	});
 	await expect.element(page.getByText('Haushaltsplan wurde als Entwurf gespeichert')).toBeInTheDocument();
 });
@@ -255,7 +323,8 @@ test('saves an unapproved budget before approving it with a comment', async () =
 test('shows why a budget can not be approved yet', async () => {
 	problems = [
 		{ type: 'ValidFromInPast', message: '' },
-		{ type: 'PotsWithReceiptsMissing', message: '', potKeys: ['ALT'] }
+		{ type: 'PotsWithReceiptsMissing', message: '', potKeys: ['ALT'] },
+		{ type: 'IncomeExpenditureMismatch', message: '' }
 	];
 	render(BudgetPage, budgetParams('N1'));
 
@@ -264,6 +333,7 @@ test('shows why a budget can not be approved yet', async () => {
 	const dialog = page.getByRole('dialog');
 	await expect.element(dialog).toHaveTextContent('liegt in der Vergangenheit');
 	await expect.element(dialog).toHaveTextContent('fehlen aber im Haushaltsplan: T-ALT');
+	await expect.element(dialog).toHaveTextContent('Die Einnahmen und die Ausgaben sind nicht gleich hoch');
 	await expect.element(dialog.getByRole('button', { name: 'Beschließen' })).toBeDisabled();
 });
 

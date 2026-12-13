@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
 	buildLayout,
+	createIncomeGroupRows,
 	createRowKey,
 	DEFAULT_GROUP_KEY,
 	OTHER_POTS_GROUP_NAME,
@@ -22,10 +23,10 @@ function groups(potKeysByGroupKey: Record<string, string[]>): BudgetGroupRow[] {
 			key: potKey,
 			keyManual: true,
 			keyLocked: true,
+			fixed: false,
 			name: `Topf ${potKey}`,
 			description: null,
-			expenditureAmount: '0',
-			isDefault: false
+			amount: '0'
 		}))
 	}));
 }
@@ -41,8 +42,7 @@ test('toGroupRows puts the default group first and adds it if missing', () => {
 	const pot = {
 		key: 'A',
 		name: 'A',
-		expenditureAmount: 1,
-		isDefault: false,
+		amount: 1,
 		plannedBalance: 0,
 		payableBalance: 0,
 		completedBalance: 0
@@ -56,6 +56,37 @@ test('toGroupRows puts the default group first and adds it if missing', () => {
 	expect(toGroupRows([{ key: 'G1', pots: [pot] }]).map((g) => [g.key, g.pots.length])).toEqual([
 		[DEFAULT_GROUP_KEY, 0],
 		['G1', 1]
+	]);
+});
+
+test('toGroupRows locks the keys of the fixed income pots, even those of a template', () => {
+	const pot = { name: 'A', amount: 1, plannedBalance: 0, payableBalance: 0, completedBalance: 0 };
+	const [group] = toGroupRows(
+		[
+			{
+				key: DEFAULT_GROUP_KEY,
+				pots: [
+					{ ...pot, key: 'Ueber' },
+					{ ...pot, key: 'SPEN' }
+				]
+			}
+		],
+		{ keysLocked: false }
+	);
+
+	expect(group.pots.map((row) => [row.key, row.fixed, row.keyLocked])).toEqual([
+		['Ueber', true, true],
+		['SPEN', false, false]
+	]);
+});
+
+test('createIncomeGroupRows starts with the income pots every budget has', () => {
+	const groups = createIncomeGroupRows();
+
+	expect(groups.map((group) => group.key)).toEqual([DEFAULT_GROUP_KEY]);
+	expect(groups[0].pots.map((pot) => [pot.key, pot.fixed])).toEqual([
+		['Ueber', true],
+		['HRate', true]
 	]);
 });
 

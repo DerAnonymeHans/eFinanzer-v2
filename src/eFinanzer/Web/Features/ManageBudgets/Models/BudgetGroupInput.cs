@@ -6,7 +6,7 @@ namespace eFinanzer.Features.ManageBudgets.Models;
 public record BudgetGroupInput
 {
     /// <summary>
-    /// Identifies the group within its budget
+    /// Identifies the group within its side of the budget
     /// </summary>
     public required string Key { get; init; }
     public string? Name { get; init; }
@@ -21,7 +21,7 @@ public record BudgetPotInput
 {
     /// <summary>
     /// Identifies the pot within its fiscal year. Reusing the key of a pot of another budget of the same fiscal year
-    /// continues that pot, so its receipts stay linked to it.
+    /// continues that pot, so its receipts stay linked to it. A pot stays on the same side in all of them.
     /// </summary>
     public required string Key { get; init; }
     /// <summary>
@@ -29,9 +29,8 @@ public record BudgetPotInput
     /// </summary>
     public string? Name { get; init; }
     public string? Description { get; init; }
-    public decimal Expenditure { get; init; }
     /// <summary>
-    /// Marks the default pot of the budget. At most one pot of a budget may be the default.
+    /// Planned income or expenditure, depending on the side of the budget the pot is on.
     /// </summary>
-    public bool IsDefault { get; init; }
+    public decimal Amount { get; init; }
 }

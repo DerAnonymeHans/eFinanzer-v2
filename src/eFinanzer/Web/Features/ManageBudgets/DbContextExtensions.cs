@@ -1,5 +1,7 @@
 using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
+using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageBudgets.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,27 +27,55 @@ public static class DbContextExtensions
             .ThenBy(x => x.Key);
 
     /// <summary>
-    /// Adds the pots of the fiscal year that do not exist yet. Existing pots are continued by the budget.
+    /// Adds the pots of the fiscal year that do not exist yet. Existing pots are continued by the budget and have to
+    /// stay on their side, unless only the budget itself uses them.
     /// </summary>
-    public static async Task AddMissingPots(this EFinanzerDbContext context, string accountingUnitKey,
-        string fiscalYearKey, BudgetGroupInput[] groups, CancellationToken ct)
+    /// <param name="budgetId">Budget the groups belong to, null if it is being created</param>
+    public static async Task<Result> AddMissingPots(this EFinanzerDbContext context, string accountingUnitKey,
+        string fiscalYearKey, int? budgetId, BudgetGroupInput[] incomeGroups, BudgetGroupInput[] expenditureGroups,
+        CancellationToken ct)
     {
-        var potKeys = groups.SelectMany(x => x.Pots).Select(x => x.Key).ToList();
-        var existingPotKeys = await context.BudgetPots
+        var potTypes = incomeGroups.SelectMany(x => x.Pots).Select(x => (x.Key, Type: BudgetPotType.Income))
+            .Concat(expenditureGroups.SelectMany(x => x.Pots).Select(x => (x.Key, Type: BudgetPotType.Expenditure)))
+            .ToDictionary(x => x.Key, x => x.Type);
+        var potKeys = potTypes.Keys.ToList();
+
+        var existingPots = await context.BudgetPots
+            .AsTracking()
             .Where(x => x.AccountingUnitKey == accountingUnitKey &&
                         x.FiscalYearKey == fiscalYearKey &&
                         potKeys.Contains(x.Key))
-            .Select(x => x.Key)
+            .Select(x => new
+            {
+                Pot = x,
+                IsUsedElsewhere = x.Receipts!.Any() || x.Versions!.Any(v => v.BudgetGroup!.BudgetId != budgetId),
+            })
             .ToListAsync(ct);
 
+        foreach (var existing in existingPots)
+        {
+            var type = potTypes[existing.Pot.Key];
+            if (existing.Pot.Type == type)
+                continue;
+
+            if (existing.IsUsedElsewhere)
+                return new InvalidInputError(type == BudgetPotType.Income ? "IncomeGroups" : "ExpenditureGroups",
+                    $"Pot '{existing.Pot.Key}' is an {existing.Pot.Type} pot in this fiscal year and can't be used as {type} pot");
+
+            existing.Pot.Type = type;
+        }
+
         context.BudgetPots.AddRange(potKeys
-            .Except(existingPotKeys)
+            .Except(existingPots.Select(x => x.Pot.Key))
             .Select(key => new BudgetPot
             {
                 Key = key,
                 AccountingUnitKey = accountingUnitKey,
                 FiscalYearKey = fiscalYearKey,
+                Type = potTypes[key],
             }));
+
+        return Result.Ok();
     }
 
     /// <summary>

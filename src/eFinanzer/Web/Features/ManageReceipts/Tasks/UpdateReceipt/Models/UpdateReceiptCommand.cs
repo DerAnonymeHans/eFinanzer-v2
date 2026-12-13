@@ -21,7 +21,8 @@ public record UpdateReceiptCommand
     public ReceiptType Type { get; init; } = ReceiptType.Standard;
     public ReceiptReceiverDto? Receiver { get; init; }
     /// <summary>
-    /// Required for Standard receipts, must be null for Carryover and BudgetInstallment receipts
+    /// Required for Standard receipts. Must be null for Carryover and BudgetInstallment receipts, which are booked on
+    /// the fixed income pots.
     /// </summary>
     public string? BudgetPotKey { get; init; }
     public required UpdateReceiptPosition[] Positions { get; init; }

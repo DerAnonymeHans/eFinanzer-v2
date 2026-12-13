@@ -1,5 +1,6 @@
 using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageBudgets.Tasks.ApproveBudget.Errors;
 using eFinanzer.Features.ManageBudgets.Tasks.ApproveBudget.Models;
@@ -26,7 +27,7 @@ public interface IApproveBudgetTask
     /// <item>its <see cref="Budget.ValidFrom"/> is today or later,</item>
     /// <item>all of its pots have a name,</item>
     /// <item>it contains every pot of the fiscal year that has receipts, and</item>
-    /// <item>the expenditures of its pots add up to its <see cref="Budget.ExpectedAmount"/>.</item>
+    /// <item>the amounts of its income pots add up to the amounts of its expenditure pots.</item>
     /// </list>
     /// </summary>
     Task<Result<BudgetValidationDto>> Validate(string accountingUnitKey, string fiscalYearKey, string key, CancellationToken ct);
@@ -125,7 +126,7 @@ public class ApproveBudgetTask(
 
         var pots = await context.BudgetPotVersions
             .Where(x => x.BudgetGroup!.BudgetId == budget.Id)
-            .Select(x => new { x.BudgetPotKey, x.Name, x.ExpenditureAmount })
+            .Select(x => new { x.BudgetPotKey, x.Name, x.Amount, x.BudgetGroup!.Type })
             .ToListAsync(ct);
         var potKeys = pots.Select(x => x.BudgetPotKey).ToList();
 
@@ -145,14 +146,12 @@ public class ApproveBudgetTask(
             });
         }
 
-        // Receipts of pots missing from the budget would no longer belong to any pot of it. Carryover and
-        // BudgetInstallment receipts have no pot.
+        // Receipts of pots missing from the budget would no longer belong to any pot of it
         var missingPotKeys = await context.Receipts
             .Where(x => x.AccountingUnitKey == budget.AccountingUnitKey &&
                         x.FiscalYearKey == budget.FiscalYearKey &&
-                        x.BudgetPotKey != null &&
                         !potKeys.Contains(x.BudgetPotKey))
-            .Select(x => x.BudgetPotKey!)
+            .Select(x => x.BudgetPotKey)
             .Distinct()
             .OrderBy(x => x)
             .ToArrayAsync(ct);
@@ -166,13 +165,14 @@ public class ApproveBudgetTask(
             });
         }
 
-        var potSum = pots.Sum(x => x.ExpenditureAmount);
-        if (potSum != budget.ExpectedAmount)
+        var totalIncome = pots.Where(x => x.Type == BudgetPotType.Income).Sum(x => x.Amount);
+        var totalExpenditure = pots.Where(x => x.Type == BudgetPotType.Expenditure).Sum(x => x.Amount);
+        if (totalIncome != totalExpenditure)
         {
             problems.Add(new BudgetProblemDto
             {
-                Type = BudgetProblemType.ExpectedAmountMismatch,
-                Message = $"The pot expenditures add up to {potSum} instead of the expected amount {budget.ExpectedAmount}",
+                Type = BudgetProblemType.IncomeExpenditureMismatch,
+                Message = $"The income of {totalIncome} does not match the expenditure of {totalExpenditure}",
             });
         }
 

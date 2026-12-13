@@ -1,10 +1,10 @@
 <script lang="ts" module>
-	import { BUDGET_COLUMN_ORDER, type BudgetColumn } from './budget-rows.js';
+	import { BUDGET_COLUMN_ORDER, type BudgetColumn, type BudgetSide } from './budget-rows.js';
 
 	/** The description is kept thin, its full text is in the tooltip */
 	const columnWidths: Record<BudgetColumn, string> = {
 		description: 'w-40',
-		expenditureAmount: 'w-36',
+		amount: 'w-36',
 		difference: 'w-44',
 		plannedBalance: 'w-40',
 		payableBalance: 'w-40',
@@ -13,9 +13,26 @@
 
 	/** The columns a compared budget can show, the difference only makes sense for them */
 	const COMPARISON_COLUMN_OPTIONS = BUDGET_COLUMN_ORDER;
-	/** The reference always shows its expenditures, the difference of the others refers to them */
+	/** The reference always shows its planned amounts, the difference of the others refers to them */
 	const REFERENCE_COLUMN_OPTIONS = BUDGET_COLUMN_ORDER.filter((column) => column !== 'difference');
-	const REFERENCE_FIXED_COLUMNS: BudgetColumn[] = ['expenditureAmount'];
+	const REFERENCE_FIXED_COLUMNS: BudgetColumn[] = ['amount'];
+
+	/** Texts naming the pots of a side. The groups are named the same in both tables. */
+	const sideTexts: Record<
+		BudgetSide,
+		{ pot: string; empty: string; difference: string }
+	> = {
+		income: {
+			pot: 'Einnahme',
+			empty: 'Noch keine Einnahmen',
+			difference: 'Einnahmen des Referenzplans minus die dieses Plans'
+		},
+		expenditure: {
+			pot: 'Ausgabe',
+			empty: 'Noch keine Ausgaben',
+			difference: 'Ausgaben des Referenzplans minus die dieses Plans'
+		}
+	};
 
 	type AmountColumn = Exclude<BudgetColumn, 'description' | 'difference'>;
 
@@ -33,6 +50,8 @@
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { amountColor } from '#lib/components/amount-color.js';
+	import ReceiptTypeBadge from '#lib/components/receipts/ReceiptTypeBadge.svelte';
+	import { fixedPotReceiptType } from '#lib/texts/budget-pots.js';
 	import { stickyTableHeader } from '#lib/attachments/sticky-table-header.js';
 	import { mobile } from '#lib/reactivity/is-mobile.svelte.js';
 	import { formatMoney, formatMoneyDifference, formatPercentDifference, parseAmount } from '#lib/texts/money.js';
@@ -57,6 +76,8 @@
 	import BudgetColumnHeader from './BudgetColumnHeader.svelte';
 
 	interface Props {
+		/** The side of the budgets the table shows */
+		side: BudgetSide;
 		/** The budget the others are compared to, its groups are changed in place while editable */
 		reference: BudgetTableBudget;
 		/** Budgets shown next to the reference, read only */
@@ -76,6 +97,7 @@
 	}
 
 	let {
+		side,
 		reference = $bindable(),
 		comparisons = [],
 		editable = false,
@@ -85,6 +107,8 @@
 		onComparisonColumnsChange,
 		onReferenceColumnsChange
 	}: Props = $props();
+
+	const texts = $derived(sideTexts[side]);
 
 	/** The last column holds the buttons to remove groups and pots */
 	const showActions = $derived(editable);
@@ -119,13 +143,14 @@
 	}
 
 	/**
-	 * The actual amount of a balance, with the sign of the expenditures: money spent is positive, income negative. The
-	 * API counts money spent negative, like the receipts. 0 stays 0 instead of becoming -0, shown as "-0,00 €".
+	 * The actual amount of a balance, with the sign of the planned amounts of the side: money received is positive for
+	 * income, money spent is positive for expenditures. The API counts money spent negative, like the receipts. 0 stays 0
+	 * instead of becoming -0, shown as "-0,00 €".
 	 */
-	const actualAmount = (balance: number | undefined) => (balance ? -balance : 0);
+	const actualAmount = (balance: number | undefined) => (balance ? (side === 'income' ? balance : -balance) : 0);
 
 	function value(budget: BudgetTableBudget, pot: BudgetPotRow, column: AmountColumn): number {
-		if (column === 'expenditureAmount') return amountOf(pot.expenditureAmount);
+		if (column === 'amount') return amountOf(pot.amount);
 		const balances = budget.balances[pot.key.trim()];
 		if (column === 'plannedBalance') return actualAmount(balances?.planned);
 		if (column === 'payableBalance') return actualAmount(balances?.payable);
@@ -147,9 +172,13 @@
 			.reduce((sum, pot) => sum + value(budget, pot, column), 0);
 	}
 
-	/** Whether more was spent than planned. In cents, to avoid rounding errors. */
-	function isOverspent(actual: number, expenditure: number): boolean {
-		return Math.round(actual * 100) > Math.round(expenditure * 100);
+	/**
+	 * Whether the actual amount is worse than planned: more was spent, or less was received. In cents, to avoid
+	 * rounding errors.
+	 */
+	function missesPlan(actual: number, planned: number): boolean {
+		const [actualCents, plannedCents] = [Math.round(actual * 100), Math.round(planned * 100)];
+		return side === 'income' ? actualCents < plannedCents : actualCents > plannedCents;
 	}
 
 	/** Key and name come from the reference, or from the first compared budget having the pot */
@@ -163,7 +192,9 @@
 	}
 
 	function potLabel(group: LayoutGroup | undefined, potIndex: number): string {
-		return group && !group.isDefault ? `Topf ${potIndex + 1} der Gruppe ${groupNumber(group)}` : `Topf ${potIndex + 1}`;
+		return group && !group.isDefault
+			? `${texts.pot} ${potIndex + 1} der Gruppe ${groupNumber(group)}`
+			: `${texts.pot} ${potIndex + 1}`;
 	}
 
 	function removeGroup(group: BudgetGroupRow) {
@@ -220,9 +251,10 @@
 {#snippet referenceColumnPicker()}
 	{#if onReferenceColumnsChange}
 		<ColumnPicker
-			id="budget-columns-reference"
+			id={`budget-columns-${side}-reference`}
 			label={reference.label}
 			columns={reference.columns}
+			{side}
 			options={REFERENCE_COLUMN_OPTIONS}
 			fixed={REFERENCE_FIXED_COLUMNS}
 			onChange={onReferenceColumnsChange}
@@ -230,7 +262,7 @@
 	{/if}
 {/snippet}
 
-<!-- Red for actual amounts above the planned expenditure -->
+<!-- Red for actual amounts above the planned expenditure or below the planned income -->
 {#snippet amount(amountValue: number, overspent: boolean, className: string)}
 	<Table.Cell class={cn(amountCellClass, overspent && 'text-destructive', className)}>
 		{formatMoney(amountValue)}
@@ -310,8 +342,12 @@
 	{@const shown = displayPot(row)}
 	{@const potErrors = row.referencePot ? errors?.pots[row.referencePot.rowKey] : undefined}
 	<Table.Row class={editable ? 'hover:bg-transparent' : undefined}>
-		<Table.Cell class={cn(cellClass, editable && row.referencePot ? inputCellClass : 'pl-4')}>
-			{#if editable && row.referencePot}
+		<!-- The fixed income pots are shown as the type of the receipts booked on them, their keys can't be changed -->
+		{@const fixedType = shown ? fixedPotReceiptType(shown.key) : undefined}
+		<Table.Cell class={cn(cellClass, editable && row.referencePot && !fixedType ? inputCellClass : 'pl-4')}>
+			{#if fixedType && shown}
+				<span title={`${POT_KEY_PREFIX}${shown.key}`}><ReceiptTypeBadge type={fixedType} /></span>
+			{:else if editable && row.referencePot}
 				{@render keyInput(row.referencePot, POT_KEY_PREFIX, POT_KEY_MAX_LENGTH, `Schlüssel von ${label}`, potErrors?.key, '')}
 			{:else if shown}
 				<span class="font-mono">{POT_KEY_PREFIX}{shown.key}</span>
@@ -349,39 +385,37 @@
 						{@render emptyCell(start)}
 					{:else}
 						<!-- A pot the reference does not have counts as 0 there -->
-						{@const referenceAmount = row.referencePot ? amountOf(row.referencePot.expenditureAmount) : 0}
-						{@render difference(referenceAmount, amountOf(pot.expenditureAmount), start)}
+						{@const referenceAmount = row.referencePot ? amountOf(row.referencePot.amount) : 0}
+						{@render difference(referenceAmount, amountOf(pot.amount), start)}
 					{/if}
-				{:else if editable && budgetIndex === 0 && column === 'expenditureAmount'}
+				{:else if editable && budgetIndex === 0 && column === 'amount'}
 					{@const error =
-						potErrors?.expenditureAmount ??
-						(pot.expenditureAmount.trim() && parseAmount(pot.expenditureAmount) === undefined
-							? 'Ungültiger Betrag'
-							: undefined)}
+						potErrors?.amount ??
+						(pot.amount.trim() && parseAmount(pot.amount) === undefined ? 'Ungültiger Betrag' : undefined)}
 					<Table.Cell class={cn(amountCellClass, inputCellClass, start)}>
 						<Input
-							bind:value={pot.expenditureAmount}
+							bind:value={pot.amount}
 							class={cn(cellInputClass, 'text-right tabular-nums')}
 							inputmode="decimal"
 							placeholder="0,00"
-							aria-label={`Ausgaben von ${label}`}
+							aria-label={`Betrag von ${label}`}
 							aria-invalid={!!error || undefined}
 							title={error}
 						/>
 					</Table.Cell>
 				{:else}
 					{@const amountValue = value(budget, pot, column)}
-					{@const overspent =
-						column !== 'expenditureAmount' && isOverspent(amountValue, amountOf(pot.expenditureAmount))}
+					{@const overspent = column !== 'amount' && missesPlan(amountValue, amountOf(pot.amount))}
 					{@render amount(amountValue, overspent, start)}
 				{/if}
 			{/each}
 		{/each}
 		{#if showActions}
 			<Table.Cell class={cn(cellClass, 'py-0 pr-3 text-right')}>
-				{#if editable && row.referencePot && referenceGroup}
+				<!-- The fixed income pots are part of every budget -->
+				{#if editable && row.referencePot && referenceGroup && !row.referencePot.fixed}
 					{@const referencePot = row.referencePot}
-					{@render removeButton(`${label} entfernen`, 'Topf entfernen', () => removePot(referenceGroup, referencePot))}
+					{@render removeButton(`${label} entfernen`, `${texts.pot} entfernen`, () => removePot(referenceGroup, referencePot))}
 				{/if}
 			</Table.Cell>
 		{/if}
@@ -428,7 +462,7 @@
 			{#each budget.columns as column, columnIndex (column)}
 				{@const start = startClass(budgetIndex, columnIndex)}
 				{@const budgetGroup = groupOf(budgetIndex, group)}
-				{@const expenditure = groupSum(budgetIndex, group, 'expenditureAmount')}
+				{@const planned = groupSum(budgetIndex, group, 'amount')}
 				{#if column === 'description'}
 					{#if editable && budgetIndex === 0 && referenceGroup}
 						{@render descriptionInput(referenceGroup, `Beschreibung der Gruppe ${number}`, start)}
@@ -440,25 +474,28 @@
 				{:else if column === 'difference'}
 					{#if budgetIndex === 0}
 						{@render emptyCell(start)}
-					{:else if expenditure === undefined}
+					{:else if planned === undefined}
 						{@render missingCell(cn(start, 'bg-foreground/5'))}
 					{:else}
-						{@render difference(groupSum(0, group, 'expenditureAmount') ?? 0, expenditure, start)}
+						{@render difference(groupSum(0, group, 'amount') ?? 0, planned, start)}
 					{/if}
 				{:else}
 					{@const sum = groupSum(budgetIndex, group, column)}
 					{#if sum === undefined}
 						{@render missingCell(cn(start, 'bg-foreground/5'))}
 					{:else}
-						{@render amount(sum, column !== 'expenditureAmount' && isOverspent(sum, expenditure ?? 0), start)}
+						{@render amount(sum, column !== 'amount' && missesPlan(sum, planned ?? 0), start)}
 					{/if}
 				{/if}
 			{/each}
 		{/each}
 		{#if showActions}
 			<Table.Cell class={cn(cellClass, 'py-0 pr-3 text-right')}>
-				{#if editable && referenceGroup}
-					{@render removeButton(`Gruppe ${number} entfernen`, 'Gruppe entfernen', () => removeGroup(referenceGroup))}
+				<!-- A group with a fixed income pot can't be removed, the pot would be lost with it -->
+				{#if editable && referenceGroup && !referenceGroup.pots.some((pot) => pot.fixed)}
+					{@render removeButton(`Gruppe ${number} entfernen`, 'Gruppe entfernen', () =>
+						removeGroup(referenceGroup)
+					)}
 				{/if}
 			</Table.Cell>
 		{/if}
@@ -493,9 +530,10 @@
 										{/if}
 										{#if budgetIndex > 0 && onComparisonColumnsChange}
 											<ColumnPicker
-												id={`budget-columns-comparison-${budgetIndex}`}
+												id={`budget-columns-${side}-comparison-${budgetIndex}`}
 												label={budget.label}
 												columns={budget.columns}
+												{side}
 												options={COMPARISON_COLUMN_OPTIONS}
 												onChange={(columns) => onComparisonColumnsChange(budgetIndex - 1, columns)}
 											/>
@@ -539,9 +577,9 @@
 									column !== 'description' && 'text-right',
 									headStartClass(budgetIndex, columnIndex)
 								)}
-								title={column === 'difference' ? 'Ausgaben des Referenzplans minus die dieses Plans' : undefined}
+								title={column === 'difference' ? texts.difference : undefined}
 							>
-								<BudgetColumnHeader {column} />
+								<BudgetColumnHeader {column} {side} />
 							</Table.Head>
 						{/each}
 					{/each}
@@ -568,7 +606,9 @@
 								<Table.Cell colspan={columnCount} class={cn(cellClass, 'pl-4')}>
 									<Button variant="ghost" size="xs" onclick={() => referenceGroup.pots.push(createPotRow())}>
 										<PlusIcon />
-										{group.isDefault ? 'Topf ohne Gruppe hinzufügen' : `Topf zur Gruppe ${groupNumber(group)} hinzufügen`}
+										{group.isDefault
+											? `${texts.pot} ohne Gruppe hinzufügen`
+											: `${texts.pot} zur Gruppe ${groupNumber(group)} hinzufügen`}
 									</Button>
 								</Table.Cell>
 							</Table.Row>
@@ -582,7 +622,7 @@
 
 				{#if rowCount === 0 && !editable}
 					<Table.Row class="hover:bg-transparent">
-						<Table.Cell colspan={columnCount} class="py-6 text-center text-muted-foreground">Noch keine Töpfe</Table.Cell>
+						<Table.Cell colspan={columnCount} class="py-6 text-center text-muted-foreground">{texts.empty}</Table.Cell>
 					</Table.Row>
 				{/if}
 			</Table.Body>
@@ -599,20 +639,11 @@
 									{#if budgetIndex === 0}
 										{@render emptyCell(start)}
 									{:else}
-										{@render difference(
-											totalSum(0, 'expenditureAmount'),
-											totalSum(budgetIndex, 'expenditureAmount'),
-											start
-										)}
+										{@render difference(totalSum(0, 'amount'), totalSum(budgetIndex, 'amount'), start)}
 									{/if}
 								{:else}
 									{@const sum = totalSum(budgetIndex, column)}
-									{@render amount(
-										sum,
-										column !== 'expenditureAmount' &&
-											isOverspent(sum, totalSum(budgetIndex, 'expenditureAmount')),
-										start
-									)}
+									{@render amount(sum, column !== 'amount' && missesPlan(sum, totalSum(budgetIndex, 'amount')), start)}
 								{/if}
 							{/each}
 						{/each}

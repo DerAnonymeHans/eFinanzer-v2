@@ -47,8 +47,9 @@ public class CreateReceiptTask(
             return failedValidation.Error!;
 
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
+        var budgetPotKey = ReceiptValidation.ResolveBudgetPotKey(command.Type, command.BudgetPotKey);
         var referenceValidation = await context.ValidateReferences(command.AccountingUnitKey, command.FiscalYearKey,
-            command.ReceiptAt, command.BudgetPotKey, existingBudgetPotKey: null, today, ct);
+            command.ReceiptAt, budgetPotKey, existingBudgetPotKey: null, today, ct);
         if (referenceValidation.IsError)
             return referenceValidation.Error;
 
@@ -58,7 +59,7 @@ public class CreateReceiptTask(
             if (number is null)
                 return new ReceiptNumbersExhaustedError(command.AccountingUnitKey, command.FiscalYearKey);
 
-            context.Receipts.Add(CreateReceipt(command, number));
+            context.Receipts.Add(CreateReceipt(command, number, budgetPotKey));
             try
             {
                 await context.SaveChangesAsync(ct);
@@ -107,7 +108,7 @@ public class CreateReceiptTask(
 
     private static char RandomLetter() => (char)('A' + Random.Shared.Next(26));
 
-    private Receipt CreateReceipt(CreateReceiptCommand command, string number)
+    private Receipt CreateReceipt(CreateReceiptCommand command, string number, string budgetPotKey)
     {
         var now = timeProvider.GetUtcNow();
         return new Receipt
@@ -123,7 +124,7 @@ public class CreateReceiptTask(
             PaymentType = command.PaymentType,
             Type = command.Type,
             Receiver = command.Receiver?.ToEntity(),
-            BudgetPotKey = command.BudgetPotKey,
+            BudgetPotKey = budgetPotKey,
             Positions = command.Positions
                 .Select(x => new ReceiptPosition
                 {

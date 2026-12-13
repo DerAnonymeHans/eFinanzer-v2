@@ -237,17 +237,33 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal("Neue Beschreibung", stored.Description);
     }
 
-    [Fact]
-    public async Task Update_ToCarryoverWithoutBudgetPot_RemovesBudgetPot()
+    [Theory]
+    [InlineData(ReceiptType.Carryover, CarryOverKey)]
+    [InlineData(ReceiptType.BudgetInstallment, BudgetInstallmentsKey)]
+    public async Task Update_ToTypeWithFixedBudgetPot_MovesReceiptToFixedIncomePot(ReceiptType type, string expectedBudgetPotKey)
     {
         // Act
-        var result = await MyTask.Update(ValidCommand with { Type = ReceiptType.Carryover, BudgetPotKey = null }, CancellationToken.None);
+        var result = await MyTask.Update(ValidCommand with { Type = type, BudgetPotKey = null }, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);
         var stored = await LoadReceipt();
-        Assert.Equal(ReceiptType.Carryover, stored.Type);
-        Assert.Null(stored.BudgetPotKey);
+        Assert.Equal(type, stored.Type);
+        Assert.Equal(expectedBudgetPotKey, stored.BudgetPotKey);
+    }
+
+    [Theory]
+    [InlineData(CarryOverKey)]
+    [InlineData(BudgetInstallmentsKey)]
+    public async Task Update_StandardWithFixedIncomePot_ReturnsInvalidInputAndKeepsBudgetPot(string budgetPotKey)
+    {
+        // Act
+        var result = await MyTask.Update(ValidCommand with { BudgetPotKey = budgetPotKey }, CancellationToken.None);
+
+        // Assert
+        var error = Assert.IsType<InvalidInputError>(result.Error);
+        Assert.Equal("BudgetPotKey", error.Field);
+        Assert.Equal(_budgetPots.Fsr2026, (await LoadReceipt()).BudgetPotKey);
     }
 
     [Fact]
@@ -262,15 +278,23 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal(_budgetPots.Fsr2026, (await LoadReceipt()).BudgetPotKey);
     }
 
-    [Fact]
-    public async Task Update_BudgetInstallmentWithBudgetPot_ReturnsInvalidInput()
+    [Theory]
+    [InlineData(ReceiptType.Carryover, "P26")]
+    [InlineData(ReceiptType.BudgetInstallment, "P26")]
+    // Not even the pot the server would choose
+    [InlineData(ReceiptType.Carryover, CarryOverKey)]
+    [InlineData(ReceiptType.BudgetInstallment, BudgetInstallmentsKey)]
+    public async Task Update_TypeWithFixedBudgetPotButBudgetPotGiven_ReturnsInvalidInput(ReceiptType type, string budgetPotKey)
     {
         // Act
-        var result = await MyTask.Update(ValidCommand with { Type = ReceiptType.BudgetInstallment }, CancellationToken.None);
+        var result = await MyTask.Update(ValidCommand with { Type = type, BudgetPotKey = budgetPotKey }, CancellationToken.None);
 
         // Assert
         var error = Assert.IsType<InvalidInputError>(result.Error);
         Assert.Equal("BudgetPotKey", error.Field);
+        var stored = await LoadReceipt();
+        Assert.Equal(ReceiptType.Standard, stored.Type);
+        Assert.Equal(_budgetPots.Fsr2026, stored.BudgetPotKey);
     }
 
     [Fact]

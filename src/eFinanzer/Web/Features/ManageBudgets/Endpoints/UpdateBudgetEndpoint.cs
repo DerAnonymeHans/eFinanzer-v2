@@ -22,9 +22,10 @@ public class UpdateBudgetEndpoint : IEndpoint
         public string? Title { get; init; }
         public string? Description { get; init; }
         public DateOnly? ValidFrom { get; init; }
-        public decimal ExpectedAmount { get; init; }
-        /// <inheritdoc cref="UpdateBudgetCommand.Groups"/>
-        public required BudgetGroupInput[] Groups { get; init; }
+        /// <inheritdoc cref="UpdateBudgetCommand.IncomeGroups"/>
+        public required BudgetGroupInput[] IncomeGroups { get; init; }
+        /// <inheritdoc cref="UpdateBudgetCommand.ExpenditureGroups"/>
+        public required BudgetGroupInput[] ExpenditureGroups { get; init; }
     }
 
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -58,8 +59,8 @@ public class UpdateBudgetEndpoint : IEndpoint
             Title = request.Title,
             Description = request.Description,
             ValidFrom = request.ValidFrom,
-            ExpectedAmount = request.ExpectedAmount,
-            Groups = request.Groups,
+            IncomeGroups = request.IncomeGroups,
+            ExpenditureGroups = request.ExpenditureGroups,
         };
 
         var result = await task.Update(command, ct);

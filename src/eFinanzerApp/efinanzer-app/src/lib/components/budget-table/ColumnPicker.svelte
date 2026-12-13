@@ -4,7 +4,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
-	import { sortColumns, type BudgetColumn } from './budget-rows.js';
+	import { sortColumns, type BudgetColumn, type BudgetSide } from './budget-rows.js';
 	import BudgetColumnHeader from './BudgetColumnHeader.svelte';
 
 	interface Props {
@@ -13,6 +13,8 @@
 		/** Name of the budget whose columns are chosen */
 		label: string;
 		columns: BudgetColumn[];
+		/** Side of the budget the table shows, the amount column is named by it */
+		side: BudgetSide;
 		/** The columns that can be chosen, in their order */
 		options: BudgetColumn[];
 		/** Columns that are always shown, they can't be deselected */
@@ -20,7 +22,7 @@
 		onChange: (columns: BudgetColumn[]) => void;
 	}
 
-	let { id: pickerId, label, columns, options, fixed = [], onChange }: Props = $props();
+	let { id: pickerId, label, columns, side, options, fixed = [], onChange }: Props = $props();
 
 	function toggle(column: BudgetColumn, checked: boolean) {
 		onChange(sortColumns(checked ? [...columns, column] : columns.filter((other) => other !== column)));
@@ -56,7 +58,7 @@
 						disabled={fixed.includes(column) || (checked && columns.length === 1)}
 						onCheckedChange={(value) => toggle(column, value)}
 					/>
-					<Label for={id} class="font-normal"><BudgetColumnHeader {column} /></Label>
+					<Label for={id} class="font-normal"><BudgetColumnHeader {column} {side} /></Label>
 				</div>
 			{/each}
 		</div>

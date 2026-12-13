@@ -123,6 +123,7 @@
 	import ReceiptsTable from './ReceiptsTable.svelte';
 	import TotalAmountCards from './TotalAmountCards.svelte';
 	import { useDataLoader } from '#lib/api/data-loading.svelte.js';
+	import { toPotGroups } from '#lib/texts/budget-pots.js';
 	import { fetchCurrentBudget } from '../haushaltsplan/budget-api.js';
 
 	let { params }: PageProps = $props();
@@ -210,9 +211,7 @@
 
 	/** Empty while loading, if loading failed or if the Haushaltsjahr has no budget yet */
 	const budgetPotGroups = $derived(
-		currentBudgetLoader.value?.fiscalYearKey === fiscalYearKey
-			? (currentBudgetLoader.value.value?.groups ?? [])
-			: []
+		currentBudgetLoader.value?.fiscalYearKey === fiscalYearKey ? toPotGroups(currentBudgetLoader.value.value) : []
 	);
 
 	function openReceipt(number?: string) {

@@ -1,3 +1,4 @@
+using eFinanzer.Common.Database.Models;
 using eFinanzer.Features.ManageBudgets.Models;
 
 namespace eFinanzer.Features.ManageBudgets.Tasks.CreateBudget.Models;
@@ -18,8 +19,8 @@ public record CreateBudgetCommand
     public string? Description { get; init; }
     public DateOnly? ValidFrom { get; init; }
     /// <summary>
-        /// Has to match the sum of the expenditures of all pots
-        /// </summary>
-        public decimal ExpectedAmount { get; init; }
-    public required BudgetGroupInput[] Groups { get; init; }
+    /// Has to contain the pots <see cref="BudgetPot.CarryOverKey"/> and <see cref="BudgetPot.BudgetInstallmentsKey"/>
+    /// </summary>
+    public required BudgetGroupInput[] IncomeGroups { get; init; }
+    public required BudgetGroupInput[] ExpenditureGroups { get; init; }
 }
