@@ -27,13 +27,13 @@ public class GetReceiptReceiversTaskTests(DatabaseFixture database) : DatabaseTe
         Receipt ReceiptOf(string number, ReceiptReceiver? receiver, DateOnly receiptAt, string fiscalYearKey = "2026",
             string accountingUnitKey = "fsr")
         {
-            var budgetPotId = (accountingUnitKey, fiscalYearKey) switch
+            var budgetPotKey = (accountingUnitKey, fiscalYearKey) switch
             {
                 ("fsr", "2026") => budgetPots.Fsr2026,
                 ("fsr", "2027") => budgetPots.Fsr2027,
                 _ => budgetPots.Stura2026,
             };
-            return Receipt(number, budgetPotId, accountingUnitKey, fiscalYearKey) with { Receiver = receiver, ReceiptAt = receiptAt };
+            return Receipt(number, budgetPotKey, accountingUnitKey, fiscalYearKey) with { Receiver = receiver, ReceiptAt = receiptAt };
         }
 
         Context.Receipts.AddRange(

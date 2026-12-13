@@ -29,7 +29,11 @@ public class CreateReceiptEndpoint : IEndpoint
         /// </summary>
         public ReceiptType Type { get; init; } = ReceiptType.Standard;
         public ReceiptReceiverDto? Receiver { get; init; }
-        public required int BudgetPotId { get; init; }
+        /// <summary>
+        /// Required for Standard receipts. Must be null for Carryover and BudgetInstallment receipts, which are booked
+        /// on the fixed income pots.
+        /// </summary>
+        public string? BudgetPotKey { get; init; }
         public required CreateReceiptPosition[] Positions { get; init; }
     }
 
@@ -63,7 +67,7 @@ public class CreateReceiptEndpoint : IEndpoint
             PaymentType = request.PaymentType,
             Type = request.Type,
             Receiver = request.Receiver,
-            BudgetPotId = request.BudgetPotId,
+            BudgetPotKey = request.BudgetPotKey,
             Positions = request.Positions,
         };
 

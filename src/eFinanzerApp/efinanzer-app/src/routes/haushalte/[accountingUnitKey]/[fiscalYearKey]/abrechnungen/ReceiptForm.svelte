@@ -1,8 +1,6 @@
 <script lang="ts" module>
 	import type { PaymentType, Receipt, ReceiptPositionState, ReceiptType } from '#lib/api/types.js';
-
-	/** Pot of new receipts until budget pots can be selected */
-	const DEFAULT_BUDGET_POT_ID = 1;
+	import type { PotGroup } from '#lib/texts/budget-pots.js';
 
 	/** Id of the heading, which names the panel */
 	export const TITLE_ID = 'receipt-panel-title';
@@ -34,11 +32,16 @@
 	interface FormErrors {
 		title?: string;
 		receiptAt?: string;
+		budgetPot?: string;
 		positions?: string;
 		/** By row key */
 		positionRows?: Record<number, PositionErrors>;
 		receiver?: ReceiverErrors;
 	}
+
+	/** Receipts are booked on pots of the current budget, without one there are none to book on */
+	const NO_CURRENT_BUDGET_TEXT =
+		'Abrechnungen können erst angelegt werden, wenn es einen beschlossenen, gültigen Haushaltsplan gibt';
 
 	function todayIso() {
 		const now = new Date();
@@ -94,18 +97,21 @@
 		type ReceiverErrors,
 		type ReceiverInput
 	} from './ReceiverFields.svelte';
+	import { formatPot, isFixedIncomePot } from '#lib/texts/budget-pots.js';
 
 	interface Props {
 		accountingUnitKey: string;
 		fiscalYearKey: string;
 		/** The receipt to edit, creates a new one if undefined */
 		receipt?: Receipt;
+		/** Groups of the current budget, their pots can be chosen */
+		budgetPotGroups: PotGroup[];
 		/** Called after the receipt was saved, with its number */
 		onSaved: (number: string) => void;
 		onCancel: () => void;
 	}
 
-	let { accountingUnitKey, fiscalYearKey, receipt, onSaved, onCancel }: Props = $props();
+	let { accountingUnitKey, fiscalYearKey, receipt, budgetPotGroups, onSaved, onCancel }: Props = $props();
 
 	// The initial values are taken once, the form is recreated for another receipt
 	const initialReceipt = untrack(() => receipt);
@@ -120,6 +126,13 @@
 	let receiptAt = $state(initialReceipt?.receiptAt ?? todayIso());
 	let paymentType = $state<PaymentType>(initialReceipt?.paymentType ?? 'Bank');
 	let type = $state<ReceiptType>(initialReceipt?.type ?? 'Standard');
+	/**
+	 * Key of the chosen pot, empty while none is chosen. Only the pot of standard receipts is chosen, the other types are
+	 * booked on their fixed income pot by the API. For them it is not sent, but kept in the form in case the type is
+	 * changed back.
+	 */
+	let budgetPotKey = $state(initialReceipt?.type === 'Standard' ? initialReceipt.budgetPot.key : '');
+	const needsBudgetPot = $derived(type === 'Standard');
 	let receiver = $state<ReceiverInput>({
 		name: initialReceipt?.receiver?.name ?? '',
 		iban: initialReceipt?.receiver?.iban ? formatIban(initialReceipt.receiver.iban) : '',
@@ -191,6 +204,7 @@
 	const errors = $derived<FormErrors>({
 		title: title.trim().length > TITLE_MAX_LENGTH ? `Höchstens ${TITLE_MAX_LENGTH} Zeichen` : undefined,
 		receiptAt: receiptAt ? undefined : 'Bitte ein Datum angeben',
+		budgetPot: needsBudgetPot && !budgetPotKey ? 'Bitte einen Topf wählen' : undefined,
 		positions: filledPositions.length > MAX_POSITIONS ? `Höchstens ${MAX_POSITIONS} Positionen` : undefined,
 		positionRows: Object.fromEntries(filledPositions.map((row) => [row.rowKey, validatePosition(row)])),
 		receiver: validateReceiver()
@@ -212,13 +226,14 @@
 	const isValid = $derived(
 		!errors.title &&
 			!errors.receiptAt &&
+			!errors.budgetPot &&
 			!errors.positions &&
 			!hasErrors(errors.receiver ?? {}) &&
 			Object.values(errors.positionRows ?? {}).every((rowErrors) => !hasErrors(rowErrors))
 	);
 
 	/** Client errors are shown after the first save attempt, server errors right away */
-	function shownError(field: 'title' | 'receiptAt' | 'positions') {
+	function shownError(field: 'title' | 'receiptAt' | 'budgetPot' | 'positions') {
 		return serverErrors[field] ?? (submitted ? errors[field] : undefined);
 	}
 	const shownReceiverErrors = $derived<ReceiverErrors>({
@@ -229,7 +244,27 @@
 		return serverErrors.positionRows?.[row.rowKey]?.[field] ?? (submitted ? errors.positionRows?.[row.rowKey]?.[field] : undefined);
 	}
 
-	const budgetPotId = initialReceipt ? Number(initialReceipt.budgetPotId) : DEFAULT_BUDGET_POT_ID;
+	/** The fixed income pots are reserved for the receipt types booked on them */
+	const selectableGroups = $derived(
+		budgetPotGroups.map((group) => ({ ...group, pots: group.pots.filter((pot) => !isFixedIncomePot(pot.key)) }))
+	);
+	const currentPots = $derived(selectableGroups.flatMap((group) => group.pots));
+
+	/**
+	 * The pot of the receipt may be missing in the current budget. It is offered too, so the receipt can be saved
+	 * without changing it
+	 */
+	const otherPot = $derived(
+		initialReceipt?.type === 'Standard' && !currentPots.some((pot) => pot.key === initialReceipt.budgetPot.key)
+			? initialReceipt.budgetPot
+			: undefined
+	);
+
+	const budgetPotLabel = $derived.by(() => {
+		if (!budgetPotKey) return undefined;
+		const pot = currentPots.find((pot) => pot.key === budgetPotKey) ?? otherPot;
+		return formatPot(pot ?? { key: budgetPotKey });
+	});
 
 	function removePosition(row: PositionRow) {
 		positions = positions.filter((other) => other.rowKey !== row.rowKey);
@@ -244,6 +279,9 @@
 		const message = 'Ungültige Eingabe';
 		if (field === 'Description') serverErrors = { title: message };
 		else if (field === 'ReceiptAt') serverErrors = { receiptAt: 'Liegt nicht im Haushaltsjahr' };
+		else if (field === 'BudgetPotKey' && needsBudgetPot) serverErrors = { budgetPot: message };
+		// The fixed income pot of the other types is only missing without a current budget
+		else if (field === 'BudgetPotKey') toast.error(NO_CURRENT_BUDGET_TEXT);
 		else if (field === 'Receiver.Iban') serverErrors = { receiver: { iban: 'Keine gültige IBAN' } };
 		else if (field.startsWith('Receiver.')) {
 			const receiverField = ({ Name: 'name', Addressline1: 'addressline1', Addressline2: 'addressline2' } as const)[
@@ -263,7 +301,7 @@
 		}
 	}
 
-	function send(potId: number) {
+	function send() {
 		const savedRows = filledPositions;
 		const positionBodies = savedRows.map((row) => ({
 			description: row.description.trim(),
@@ -277,7 +315,7 @@
 			description: emptyToNull(title),
 			paymentType,
 			type,
-			budgetPotId: potId,
+			budgetPotKey: needsBudgetPot ? budgetPotKey : null,
 			receiver: hasReceiver
 				? {
 						name: receiver.name.trim(),
@@ -311,7 +349,7 @@
 
 		saving = true;
 		try {
-			const { data, response, error } = await send(budgetPotId);
+			const { data, response, error } = await send();
 
 			if (response.ok) {
 				const number = data && 'number' in data ? data.number : initialReceipt?.number;
@@ -321,6 +359,9 @@
 				showInvalidInput(error.field);
 			} else if (response.status === 400) {
 				toast.error('Die Eingaben sind ungültig');
+			} else if (response.status === 404 && !needsBudgetPot && isApiError(error, 'NotFoundError') && error.entity === 'BudgetPot') {
+				// No budget of the Haushaltsjahr has the fixed income pot yet
+				toast.error(NO_CURRENT_BUDGET_TEXT);
 			} else if (response.status === 404) {
 				toast.error(isEdit ? 'Die Abrechnung oder eine ihrer Positionen existiert nicht mehr' : 'Haushaltsjahr oder Topf existieren nicht mehr');
 			} else if (response.status === 409) {
@@ -375,7 +416,9 @@
 						<Select.Trigger class="shrink-0" aria-label="Typ">
 							<ReceiptTypeBadge {type} showStandard />
 						</Select.Trigger>
-						<Select.Content>
+						<!--	preventScroll is set to false because else selecting the select removes the main pages scroll bar
+									which moves the whole panel by a few pixels -->
+						<Select.Content preventScroll={false}>
 							{#each Object.entries(receiptTypeLabels) as [value, label] (value)}
 								<Select.Item {value} {label}>
 									<ReceiptTypeBadge type={value as ReceiptType} showStandard />
@@ -408,21 +451,56 @@
 					<Field.Error errors={toFieldErrors(shownError('receiptAt'))} />
 				</Field.Field>
 
-				<Field.Field>
-					<Field.Label for="receipt-pot">Topf</Field.Label>
-					<Input
-						id="receipt-pot"
-						value={String(budgetPotId)}
-						readonly
-						disabled
-					/>
-				</Field.Field>
+				{#if needsBudgetPot}
+					<Field.Field data-invalid={!!shownError('budgetPot') || undefined}>
+						<Field.Label for="receipt-pot">Topf</Field.Label>
+						<Select.Root
+							type="single"
+							bind:value={budgetPotKey}
+							onValueChange={clearServerErrors}
+						>
+							<Select.Trigger
+								id="receipt-pot"
+								class="w-full"
+								aria-invalid={!!shownError('budgetPot') || undefined}
+							>
+								{#if budgetPotLabel}
+									<span class="truncate">{budgetPotLabel}</span>
+								{:else}
+									<span class="text-muted-foreground">Topf wählen</span>
+								{/if}
+							</Select.Trigger>
+							<Select.Content preventScroll={false}>
+								{#if otherPot}
+									<Select.Group>
+										<Select.GroupHeading>Nicht im aktuellen Haushaltsplan</Select.GroupHeading>
+										<Select.Item value={otherPot.key} label={formatPot(otherPot)} />
+									</Select.Group>
+								{/if}
+								{#each selectableGroups as group (group.id)}
+									{#if group.pots.length > 0}
+										<Select.Group>
+											<Select.GroupHeading>{group.heading}</Select.GroupHeading>
+											{#each group.pots as pot (pot.key)}
+												<Select.Item value={pot.key} label={formatPot(pot)} />
+											{/each}
+										</Select.Group>
+									{/if}
+								{/each}
+								{#if !otherPot && currentPots.length === 0}
+									<p class="px-2 py-1.5 text-sm text-muted-foreground">Der aktuelle Haushaltsplan hat keine Töpfe</p>
+								{/if}
+							</Select.Content>
+						</Select.Root>
+						<Field.Error errors={toFieldErrors(shownError('budgetPot'))} />
+					</Field.Field>
+				{/if}
 
 				<Field.Field>
 					<Field.Label for="receipt-payment-type">Zahlungsart</Field.Label>
 					<Select.Root type="single" bind:value={paymentType}>
 						<Select.Trigger id="receipt-payment-type" class="w-full">{paymentTypeLabels[paymentType]}</Select.Trigger>
-						<Select.Content>
+						<Select.Content preventScroll={false}>
 							{#each Object.entries(paymentTypeLabels) as [value, label] (value)}
 								<Select.Item {value} {label} />
 							{/each}
@@ -524,7 +602,7 @@
 										<Select.Trigger size="sm" class="w-full" aria-label={`Status der Position ${index + 1}`}>
 											<ReceiptStateBadge state={row.state} />
 										</Select.Trigger>
-										<Select.Content>
+										<Select.Content preventScroll={false}>
 											{@render stateItems()}
 										</Select.Content>
 									</Select.Root>
@@ -564,7 +642,7 @@
 									<Select.Trigger size="sm" class="w-full font-normal" aria-label="Status der Abrechnung">
 										<ReceiptStateBadge state={receiptState} />
 									</Select.Trigger>
-									<Select.Content>
+									<Select.Content preventScroll={false}>
 										{@render stateItems()}
 									</Select.Content>
 								</Select.Root>

@@ -75,6 +75,7 @@ public class GetUserAccessTask(
                     Key = x.Key,
                     Name = x.Name,
                     ManageFiscalYears = GroupRules.GetManageFiscalYearGroups(x.Key).Any(groups.Contains),
+                    ManageBudgets = GroupRules.GetManageBudgetsGroups(x.Key).Any(groups.Contains),
                     // Administrators see every accounting unit, also those they have no role in
                     AccountingUnitRoles = accountingUnitRolesByKey.GetValueOrDefault(x.Key) ?? [],
                     FiscalYears = x.FiscalYears,

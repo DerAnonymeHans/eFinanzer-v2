@@ -2,6 +2,12 @@ import { parseDate, type DateValue } from '@internationalized/date';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
+/** Date of an API timestamp in local time, e.g. "01.10.2026" */
+export function formatDateOnly(timestamp: string): string {
+	const date = new Date(timestamp);
+	return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
+}
+
 /** Date and time of an API timestamp in local time, e.g. "01.10.2026, 12:00 Uhr" */
 export function formatDateTime(timestamp: string): string {
 	const date = new Date(timestamp);

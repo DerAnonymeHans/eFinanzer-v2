@@ -3,6 +3,7 @@ using eFinanzer.Common.Models;
 using eFinanzer.Common.Pagination;
 using eFinanzer.Common.Pagination.Errors;
 using eFinanzer.Common.Results.Errors;
+using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts.Models;
 using eFinanzer.Tests.Infrastructure;
@@ -15,23 +16,16 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
     private static readonly OffsetPagination AllItems = new(100);
 
     private BudgetPots _budgetPots = null!;
-    private int _otherBudgetPotId;
+    private const string OtherBudgetPotKey = "P2";
 
-    private GetReceiptsTask MyTask => new(Database.CreateContext());
+    private GetReceiptsTask MyTask => new(Database.CreateContext(), new FixedTimeProvider());
 
     public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
         _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
 
-        var otherBudgetPot = new BudgetPot
-        {
-            BudgetGroupId = 0,
-            BudgetGroup = new BudgetGroup { BudgetId = 0, Budget = new Budget { AccountingUnitKey = "fsr", FiscalYearKey = "2026" } },
-        };
-        Context.BudgetPots.Add(otherBudgetPot);
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        _otherBudgetPotId = otherBudgetPot.Id;
+        Context.BudgetPots.Add(BudgetPot("fsr", "2026", OtherBudgetPotKey));
 
         Context.Receipts.AddRange(
             Receipt("A1A", _budgetPots.Fsr2026,
@@ -54,7 +48,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
                 Description = "Druckkosten",
                 Receiver = new ReceiptReceiver { Name = "Copyshop" },
             },
-            Receipt("C3C", _otherBudgetPotId) with
+            Receipt("C3C", OtherBudgetPotKey) with
             {
                 ReceiptAt = new DateOnly(2026, 9, 15),
                 CreatedAt = new DateTimeOffset(2026, 9, 15, 10, 0, 0, TimeSpan.Zero),
@@ -85,6 +79,51 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         Assert.True(result.IsSuccess);
         Assert.Equal(["C3C", "B2B", "A1A"], result.Value.Items.Select(x => x.Number));
         Assert.Equal(3, result.Value.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetAll_PotsInBudget_ReturnsPotKeysAndNames()
+    {
+        // Arrange
+        // Only the pot of A1A and B2B is in a budget, the pot of C3C is in none
+        Context.Budgets.Add(new Budget
+        {
+            Key = "HH26",
+            AccountingUnitKey = "fsr",
+            FiscalYearKey = "2026",
+            CreatorId = "alice",
+            ValidFrom = new DateOnly(2026, 1, 1),
+            ApprovedAt = FixedTimeProvider.DefaultNow,
+            Groups =
+            [
+                new BudgetGroup
+                {
+                    Key = "G1",
+                    Type = BudgetPotType.Expenditure,
+                    BudgetId = 0,
+                    PotVersions =
+                    [
+                        new BudgetPotVersion
+                        {
+                            BudgetPotKey = _budgetPots.Fsr2026, AccountingUnitKey = "fsr", FiscalYearKey = "2026",
+                            Name = "Veranstaltungen", BudgetGroupId = 0,
+                        },
+                    ],
+                },
+            ],
+        });
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter(), AllItems, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(
+        [
+            new ReceiptBudgetPotDto { Key = OtherBudgetPotKey, Name = null },
+            new ReceiptBudgetPotDto { Key = _budgetPots.Fsr2026, Name = "Veranstaltungen" },
+            new ReceiptBudgetPotDto { Key = _budgetPots.Fsr2026, Name = "Veranstaltungen" },
+        ], result.Value.Items.Select(x => x.BudgetPot));
     }
 
     [Fact]
@@ -264,7 +303,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
     public async Task GetAll_BudgetPotFilter_ReturnsReceiptsOfBudgetPot()
     {
         // Act
-        var numbers = await GetNumbers(new GetReceiptsFilter { BudgetPotId = _otherBudgetPotId });
+        var numbers = await GetNumbers(new GetReceiptsFilter { BudgetPotKey = OtherBudgetPotKey });
 
         // Assert
         Assert.Equal(["C3C"], numbers);

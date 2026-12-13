@@ -14,6 +14,8 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
 
     public DbSet<BudgetPot> BudgetPots => Set<BudgetPot>();
 
+    public DbSet<BudgetPotVersion> BudgetPotVersions => Set<BudgetPotVersion>();
+
     public DbSet<Receipt> Receipts => Set<Receipt>();
 
     public DbSet<ReceiptPosition> ReceiptPositions => Set<ReceiptPosition>();
@@ -61,6 +63,68 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
                 .HasMany(f => f.Receipts)
                 .WithOne(r => r.FiscalYear)
                 .HasForeignKey(r => new { r.AccountingUnitKey, r.FiscalYearKey })
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity
+                .HasMany<BudgetPot>()
+                .WithOne(p => p.FiscalYear)
+                .HasForeignKey(p => new { p.AccountingUnitKey, p.FiscalYearKey })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Budget>(entity =>
+        {
+            entity
+                .HasMany(b => b.Groups)
+                .WithOne(g => g.Budget)
+                .HasForeignKey(g => g.BudgetId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BudgetGroup>(entity =>
+        {
+            entity
+                .HasMany(g => g.PotVersions)
+                .WithOne(v => v.BudgetGroup)
+                .HasForeignKey(v => v.BudgetGroupId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BudgetPot>(entity =>
+        {
+            entity.HasKey(p => new { p.AccountingUnitKey, p.FiscalYearKey, p.Key });
+
+            entity
+                .HasOne(p => p.AccountingUnit)
+                .WithMany()
+                .HasForeignKey(p => p.AccountingUnitKey)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity
+                .HasMany(p => p.Versions)
+                .WithOne(v => v.BudgetPot)
+                .HasForeignKey(v => new { v.AccountingUnitKey, v.FiscalYearKey, Key = v.BudgetPotKey })
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity
+                .HasMany(p => p.Receipts)
+                .WithOne(r => r.BudgetPot)
+                .HasForeignKey(r => new { r.AccountingUnitKey, r.FiscalYearKey, r.BudgetPotKey })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BudgetPotVersion>(entity =>
+        {
+            entity
+                .HasOne(v => v.AccountingUnit)
+                .WithMany()
+                .HasForeignKey(v => v.AccountingUnitKey)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity
+                .HasOne(v => v.FiscalYear)
+                .WithMany()
+                .HasForeignKey(v => new { v.AccountingUnitKey, v.FiscalYearKey })
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

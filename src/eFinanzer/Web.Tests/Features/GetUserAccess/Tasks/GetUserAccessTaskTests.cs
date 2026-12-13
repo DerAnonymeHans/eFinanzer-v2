@@ -74,12 +74,14 @@ public class GetUserAccessTaskTests(DatabaseFixture database) : DatabaseTest(dat
                 Assert.Equal("FSR", fsr.Name);
                 Assert.Equal([AccountingUnitRole.FinanceOfficer, AccountingUnitRole.Treasurer], fsr.AccountingUnitRoles);
                 Assert.True(fsr.ManageFiscalYears);
+                Assert.True(fsr.ManageBudgets);
             },
             stura =>
             {
                 Assert.Equal("stura", stura.Key);
                 Assert.Equal([AccountingUnitRole.Treasurer], stura.AccountingUnitRoles);
                 Assert.False(stura.ManageFiscalYears);
+                Assert.False(stura.ManageBudgets);
             });
     }
 
@@ -147,6 +149,7 @@ public class GetUserAccessTaskTests(DatabaseFixture database) : DatabaseTest(dat
         // Assert
         Assert.True(result.IsSuccess);
         Assert.All(result.Value.AccountingUnits, x => Assert.True(x.ManageFiscalYears));
+        Assert.All(result.Value.AccountingUnits, x => Assert.True(x.ManageBudgets));
     }
 
     [Fact]

@@ -18,8 +18,10 @@
 	let accountingUnitKey = $state<string>();
 	let fiscalYearKey = $state<string>();
 
-	// Menu entries with a route are selected on their page, the others only outside of the routed pages
-	const routedNavItem = $derived(navItems.find((item) => item.route === page.route.id));
+	// Menu entries with a route are selected on their page and its subpages, the others only outside of the routed pages
+	const routedNavItem = $derived(
+		navItems.find((item) => item.route && (page.route.id === item.route || page.route.id?.startsWith(`${item.route}/`)))
+	);
 	const onRoutedPage = $derived(page.url.pathname !== '/');
 	const shownPageKey = $derived(routedNavItem?.key ?? (onRoutedPage ? undefined : selectedPageKey));
 	const administrationSelected = $derived(page.url.pathname.startsWith('/administration'));

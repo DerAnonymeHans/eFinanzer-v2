@@ -49,9 +49,9 @@ public class GetFiscalYearsTaskTests(DatabaseFixture database) : DatabaseTest(da
             new AccountingUnit { Key = "stura" },
             CreateFiscalYear("fsr", "2026", 2026),
             CreateFiscalYear("stura", "2026", 2026),
-            // The budget pots belong to the other unit, so fsr/2026 has no budgets
-            ReceiptWithBudgetPot("fsr", "2026", "A1A", budgetFiscalYear: ("stura", "2026")),
-            ReceiptWithBudgetPot("fsr", "2026", "B2B", budgetFiscalYear: ("stura", "2026")),
+            // The budget pots of the receipts have no budgets, so fsr/2026 has no budgets
+            ReceiptWithBudgetPot("fsr", "2026", "A1A"),
+            ReceiptWithBudgetPot("fsr", "2026", "B2B"),
             ReceiptWithBudgetPot("stura", "2026"));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 

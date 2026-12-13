@@ -37,6 +37,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
     {
         await base.InitializeAsync();
         _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
+        await SeedCurrentBudgets(Context, _budgetPots, TestContext.Current.CancellationToken);
         Context.Receipts.Add(Receipt("A1B", _budgetPots.Fsr2026, positions: [Position("Bier", state: ReceiptPositionState.Payable)]));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
@@ -79,14 +80,14 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
                 fiscalYearKey = "2026",
                 receiptAt = "2026-07-20",
                 paymentType = "Cash",
-                budgetPotId = _budgetPots.Fsr2026,
+                budgetPotKey = _budgetPots.Fsr2026,
                 positions = new[] { new { description = "Bier", amount = -15m, state = "Completed" } },
             }),
             "PUT" => JsonContent.Create(new
             {
                 receiptAt = "2026-07-20",
                 paymentType = "Bank",
-                budgetPotId = _budgetPots.Fsr2026,
+                budgetPotKey = _budgetPots.Fsr2026,
                 positions = Array.Empty<object>(),
             }),
             _ => null,
@@ -202,7 +203,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
             fiscalYearKey = "2026",
             receiptAt = "2026-07-20",
             paymentType = "Cash",
-            budgetPotId = _budgetPots.Stura2026,
+            budgetPotKey = _budgetPots.Stura2026,
             positions = Array.Empty<object>(),
         }, TestContext.Current.CancellationToken);
 
@@ -224,7 +225,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
             fiscalYearKey = "2026",
             receiptAt = "2026-07-20",
             paymentType = "Cash",
-            budgetPotId = _budgetPots.Fsr2026,
+            budgetPotKey = _budgetPots.Fsr2026,
             positions = new[] { new { description = "", amount = 1m, state = "Planned" } },
         }, TestContext.Current.CancellationToken);
 

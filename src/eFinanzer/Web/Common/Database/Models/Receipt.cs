@@ -37,8 +37,9 @@ public record Receipt
     public ReceiptType Type { get; set; } = ReceiptType.Standard;
 
     public ReceiptReceiver? Receiver { get; set; }
-
-    public required int BudgetPotId { get; set; }
+    
+    [MaxLength(5)]
+    public required string BudgetPotKey { get; set; }
     public BudgetPot? BudgetPot { get; set; }
 
     [MaxLength(10)]

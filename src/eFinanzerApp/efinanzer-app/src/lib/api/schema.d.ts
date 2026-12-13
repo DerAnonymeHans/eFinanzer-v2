@@ -260,6 +260,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage-budgets/approve-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ApproveBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-budgets/create-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-budgets/delete-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DeleteBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-budgets/get-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBudget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-budgets/list-budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-budgets/get-current-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetCurrentBudget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-budgets/unapprove-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UnapproveBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-budgets/update-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateBudget"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-budgets/validate-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ValidateBudget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage-administration-roles/get-administration-users": {
         parameters: {
             query?: never;
@@ -460,6 +604,7 @@ export interface components {
             key: string;
             name?: null | string;
             manageFiscalYears?: boolean;
+            manageBudgets?: boolean;
             accountingUnitRoles: components["schemas"]["AccountingUnitRole"][];
             fiscalYears: components["schemas"]["FiscalYearDto"][];
         };
@@ -513,6 +658,70 @@ export interface components {
             /** @enum {string} */
             type: "ApplyRoleChangeError";
         };
+        ApproveBudgetRequest: {
+            approvalComment?: null | string;
+        };
+        BudgetAlreadyApprovedError: {
+            key: string;
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            message?: string;
+            parentError?: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "BudgetAlreadyApprovedError";
+        };
+        BudgetAlreadyExistsError: {
+            key: string;
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            message?: string;
+            parentError?: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "BudgetAlreadyExistsError";
+        };
+        BudgetGroupInput: {
+            key: string;
+            name?: null | string;
+            description?: null | string;
+            pots: components["schemas"]["BudgetPotInput"][];
+        };
+        BudgetNotApprovableError: {
+            key: string;
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            problems: components["schemas"]["BudgetProblemDto"][];
+            message?: string;
+            parentError?: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "BudgetNotApprovableError";
+        };
+        BudgetNotApprovedError: {
+            key: string;
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            message?: string;
+            parentError?: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "BudgetNotApprovedError";
+        };
+        BudgetPotInput: {
+            key: string;
+            name?: null | string;
+            description?: null | string;
+            /** Format: double */
+            amount?: number | string;
+        };
+        BudgetProblemDto: {
+            type: components["schemas"]["BudgetProblemType"];
+            message: string;
+            potKeys?: string[];
+        };
+        /** @enum {unknown} */
+        BudgetProblemType: "ValidFromMissing" | "ValidFromInPast" | "PotsWithoutName" | "PotsWithReceiptsMissing" | "IncomeExpenditureMismatch";
+        BudgetValidationDto: {
+            isValid?: boolean;
+            problems: components["schemas"]["BudgetProblemDto"][];
+        };
         ChangeUserRoleError: {
             userName: string;
             role: string;
@@ -547,6 +756,17 @@ export interface components {
             description?: null | string;
             logo?: null | components["schemas"]["IFormFile"];
         };
+        CreateBudgetRequest: {
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            key: string;
+            title?: null | string;
+            description?: null | string;
+            /** Format: date */
+            validFrom?: null | string;
+            incomeGroups: components["schemas"]["BudgetGroupInput"][];
+            expenditureGroups: components["schemas"]["BudgetGroupInput"][];
+        };
         CreatedReceiptDto: {
             number: string;
         };
@@ -577,8 +797,7 @@ export interface components {
             paymentType: components["schemas"]["PaymentType"];
             type?: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
-            /** Format: int32 */
-            budgetPotId: number | string;
+            budgetPotKey?: null | string;
             positions: components["schemas"]["CreateReceiptPosition"][];
         };
         CreateRoleChangeRequestBody: {
@@ -711,6 +930,42 @@ export interface components {
         GetAdministrationUsersDto: {
             administrationUsers: components["schemas"]["AdministrationUserDto"][];
         };
+        GetBudgetDto: {
+            key: string;
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            title?: null | string;
+            description?: null | string;
+            creatorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            setApprovedBy?: null | string;
+            /** Format: date-time */
+            approvedAt?: null | string;
+            /** Format: date */
+            validFrom?: null | string;
+            incomeGroups: components["schemas"]["GroupDto"][];
+            expenditureGroups: components["schemas"]["GroupDto"][];
+        };
+        GetBudgetListDto: {
+            key: string;
+            accountingUnitKey: string;
+            fiscalYearKey: string;
+            title?: null | string;
+            description?: null | string;
+            creatorId: string;
+            /** Format: date-time */
+            createdAt: string;
+            setApprovedBy?: null | string;
+            /** Format: date-time */
+            approvedAt?: null | string;
+            /** Format: date */
+            validFrom?: null | string;
+            /** Format: double */
+            totalIncome: number | string;
+            /** Format: double */
+            totalExpenditure: number | string;
+        };
         GetFiscalYearManagementListDto: {
             key: string;
             accountingUnitKey: string;
@@ -744,8 +999,7 @@ export interface components {
             paymentType: components["schemas"]["PaymentType"];
             type: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
-            /** Format: int32 */
-            budgetPotId: number | string;
+            budgetPot: components["schemas"]["ReceiptBudgetPotDto"];
             positions: components["schemas"]["ReceiptPositionDto"][];
         };
         GetReceiptListDto: {
@@ -763,8 +1017,7 @@ export interface components {
             paymentType: components["schemas"]["PaymentType"];
             type: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
-            /** Format: int32 */
-            budgetPotId: number | string;
+            budgetPot: components["schemas"]["ReceiptBudgetPotDto"];
             /** Format: int32 */
             positionsCount: number | string;
             /** Format: double */
@@ -807,6 +1060,12 @@ export interface components {
             username: string;
             firstName?: null | string;
             lastName?: null | string;
+        };
+        GroupDto: {
+            key: string;
+            name?: null | string;
+            description?: null | string;
+            pots: components["schemas"]["PotDto"][];
         };
         /** Format: binary */
         IFormFile: null | string;
@@ -957,6 +1216,11 @@ export interface components {
              */
             offset: number | string;
         };
+        PageOfGetBudgetListDto: {
+            items: components["schemas"]["GetBudgetListDto"][];
+            /** Format: int32 */
+            totalCount: number | string;
+        };
         PageOfGetReceiptListDto: {
             items: components["schemas"]["GetReceiptListDto"][];
             /** Format: int32 */
@@ -979,6 +1243,24 @@ export interface components {
             parentError?: null | components["schemas"]["Error"];
             /** @enum {string} */
             type: "PendingRoleChangeRequestAlreadyExistsError";
+        };
+        PotDto: {
+            key: string;
+            name: string;
+            description?: null | string;
+            /** Format: double */
+            amount: number | string;
+            /** Format: double */
+            plannedBalance: number | string;
+            /** Format: double */
+            payableBalance: number | string;
+            /** Format: double */
+            completedBalance: number | string;
+        };
+        ReceiptBudgetPotDto: {
+            key: string;
+            /** @description Name in the current budget, or else in the latest created budget containing the pot. Null if no budget contains the pot. */
+            name?: null | string;
         };
         ReceiptNumbersExhaustedError: {
             accountingUnitKey: string;
@@ -1084,6 +1366,14 @@ export interface components {
             username: string;
             administrationRoles: components["schemas"]["AdministrationRole"][];
         };
+        UpdateBudgetRequest: {
+            title?: null | string;
+            description?: null | string;
+            /** Format: date */
+            validFrom?: null | string;
+            incomeGroups: components["schemas"]["BudgetGroupInput"][];
+            expenditureGroups: components["schemas"]["BudgetGroupInput"][];
+        };
         UpdateFiscalYearRequest: {
             name: null | string;
             /** Format: date */
@@ -1109,8 +1399,7 @@ export interface components {
             paymentType: components["schemas"]["PaymentType"];
             type?: components["schemas"]["ReceiptType"];
             receiver?: null | components["schemas"]["ReceiptReceiverDto"];
-            /** Format: int32 */
-            budgetPotId: number | string;
+            budgetPotKey?: null | string;
             positions: components["schemas"]["UpdateReceiptPosition"][];
         };
         UserAccess: {
@@ -1528,7 +1817,7 @@ export interface operations {
                 ReceiptAtTo?: string;
                 CreatedAtFrom?: string;
                 CreatedAtTo?: string;
-                BudgetPotId?: number | string;
+                BudgetPotKey?: string;
                 HasDepositAmount?: boolean;
                 CreatorId?: string;
                 Description?: string;
@@ -1784,6 +2073,383 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FiscalYearWithBookingsShortenedError"];
+                };
+            };
+        };
+    };
+    ApproveBudget: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveBudgetRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetAlreadyApprovedError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetNotApprovableError"];
+                };
+            };
+        };
+    };
+    CreateBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBudgetRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetAlreadyExistsError"];
+                };
+            };
+        };
+    };
+    DeleteBudget: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetAlreadyApprovedError"];
+                };
+            };
+        };
+    };
+    GetBudget: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetBudgetDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    GetBudgets: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                FiscalYearKey?: string;
+                Search?: string;
+                PageSize: number | string;
+                Offset?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOfGetBudgetListDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidOffsetPaginationError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    GetCurrentBudget: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetBudgetDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    UnapproveBudget: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetNotApprovedError"];
+                };
+            };
+        };
+    };
+    UpdateBudget: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBudgetRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetAlreadyApprovedError"];
+                };
+            };
+        };
+    };
+    ValidateBudget: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetValidationDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
                 };
             };
         };
