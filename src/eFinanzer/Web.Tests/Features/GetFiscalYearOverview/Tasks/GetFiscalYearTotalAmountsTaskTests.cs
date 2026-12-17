@@ -37,7 +37,7 @@ public class GetFiscalYearTotalAmountsTaskTests(DatabaseFixture database) : Data
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
-        var zero = new TotalAmountsByStateDto { Planned = 0m, Payable = 0m, Completed = 0m };
+        var zero = new TotalAmountsByStateDto { Planned = 0m, Payable = 0m, Booked = 0m };
         Assert.Equal(zero, result.Value.TotalCashAmount);
         Assert.Equal(zero, result.Value.TotalBankAmount);
         Assert.Equal(zero, result.Value.TotalDepositAmount);
@@ -71,8 +71,8 @@ public class GetFiscalYearTotalAmountsTaskTests(DatabaseFixture database) : Data
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(new TotalAmountsByStateDto { Planned = -123m, Payable = -23m, Completed = -3m }, result.Value.TotalBankAmount);
-        Assert.Equal(new TotalAmountsByStateDto { Planned = -350m, Payable = 50m, Completed = 50m }, result.Value.TotalCashAmount);
-        Assert.Equal(new TotalAmountsByStateDto { Planned = 31m, Payable = 22m, Completed = 20m }, result.Value.TotalDepositAmount);
+        Assert.Equal(new TotalAmountsByStateDto { Planned = -123m, Payable = -23m, Booked = -3m }, result.Value.TotalBankAmount);
+        Assert.Equal(new TotalAmountsByStateDto { Planned = -350m, Payable = 50m, Booked = 50m }, result.Value.TotalCashAmount);
+        Assert.Equal(new TotalAmountsByStateDto { Planned = 31m, Payable = 22m, Booked = 20m }, result.Value.TotalDepositAmount);
     }
 }

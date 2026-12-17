@@ -284,7 +284,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
         // Act
         var page = await client.GetFromJsonAsync<Page<GetReceiptListDto>>(
             $"{BaseUrl}/list-receipts?accountingUnitKey=fsr&fiscalYearKey=2026&pageSize=10" +
-            "&positionStates=Planned&positionStates=Completed&paymentType=Cash&search=bro&receiptAtFrom=2026-01-01",
+            "&positionStates=Planned&positionStates=Booked&paymentType=Cash&search=bro&receiptAtFrom=2026-01-01",
             JsonOptions, TestContext.Current.CancellationToken);
 
         // Assert

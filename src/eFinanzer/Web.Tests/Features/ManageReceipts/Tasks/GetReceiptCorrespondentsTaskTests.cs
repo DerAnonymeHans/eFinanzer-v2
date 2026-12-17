@@ -13,7 +13,7 @@ public class GetReceiptCorrespondentsTaskTests(DatabaseFixture database) : Datab
 {
     private static readonly OffsetPagination AllItems = new(100);
 
-    private static readonly ReceiptCorrespondent Mueller = new() { Name = "Getränke Müller", Iban = "DE89370400440532013000" };
+    private static readonly ReceiptCorrespondent Mueller = new() { Name = "Getränke Müller", Iban = "DE89370400440532013000", Bank = "Sparkasse" };
     private static readonly ReceiptCorrespondent Copyshop = new() { Name = "Copyshop", Addressline1 = "Straße 1" };
     private static readonly ReceiptCorrespondent Bakery = new() { Name = "Bäckerei 100%_frisch" };
 
@@ -78,6 +78,7 @@ public class GetReceiptCorrespondentsTaskTests(DatabaseFixture database) : Datab
         {
             Name = "Getränke Müller",
             Iban = "DE89370400440532013000",
+            Bank = "Sparkasse",
             LastReceiptAt = new DateOnly(2026, 4, 1),
             ReceiptsCount = 2,
         }, mueller);

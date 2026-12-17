@@ -203,12 +203,12 @@ public class GetReceiptsTask(
         {
             var planned = receiptStates.Contains(ReceiptPositionState.Planned);
             var payable = receiptStates.Contains(ReceiptPositionState.Payable);
-            var completed = receiptStates.Contains(ReceiptPositionState.Booked);
+            var booked = receiptStates.Contains(ReceiptPositionState.Booked);
             receipts = receipts.Where(x =>
                 (planned && x.Positions!.Any(p => p.State == ReceiptPositionState.Planned)) ||
                 (payable && !x.Positions!.Any(p => p.State == ReceiptPositionState.Planned) &&
                  x.Positions!.Any(p => p.State == ReceiptPositionState.Payable)) ||
-                (completed && x.Positions!.Any() &&
+                (booked && x.Positions!.Any() &&
                  x.Positions!.All(p => p.State == ReceiptPositionState.Booked)));
         }
 

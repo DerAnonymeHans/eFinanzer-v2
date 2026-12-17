@@ -6,7 +6,9 @@
 	export const TITLE_ID = 'receipt-panel-title';
 
 	/** Limits of the API, see ReceiptValidation in the backend */
-	const TITLE_MAX_LENGTH = 300;
+	const PURPOSE_MAX_LENGTH = 300;
+	const COMMENT_MAX_LENGTH = 200;
+	const APPROVAL_COMMENT_MAX_LENGTH = 300;
 	const POSITION_DESCRIPTION_MAX_LENGTH = 300;
 	const MAX_POSITIONS = 20;
 
@@ -30,13 +32,16 @@
 	}
 
 	interface FormErrors {
-		title?: string;
+		purpose?: string;
+		comment?: string;
+		approvalComment?: string;
 		receiptAt?: string;
+		bookedAt?: string;
 		budgetPot?: string;
 		positions?: string;
 		/** By row key */
 		positionRows?: Record<number, PositionErrors>;
-		receiver?: ReceiverErrors;
+		correspondent?: CorrespondentErrors;
 	}
 
 	/** Receipts are booked on pots of the current budget, without one there are none to book on */
@@ -67,13 +72,16 @@
 	const isBlank = (row: PositionRow) => !row.description.trim() && !row.amount.trim() && !row.depositAmount.trim();
 
 	/** From the earliest to the latest state */
-	const STATE_ORDER: ReceiptPositionState[] = ['Planned', 'Payable', 'Completed'];
+	const STATE_ORDER: ReceiptPositionState[] = ['Planned', 'Payable', 'Booked'];
 </script>
 
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -91,13 +99,16 @@
 	import ReceiptStateBadge from '#lib/components/receipts/ReceiptStateBadge.svelte';
 	import ReceiptTypeBadge from '#lib/components/receipts/ReceiptTypeBadge.svelte';
 	import HelpHint from '#lib/components/HelpHint.svelte';
-	import ReceiverFields, {
-		RECEIVER_ADDRESSLINE_MAX_LENGTH,
-		RECEIVER_NAME_MAX_LENGTH,
-		type ReceiverErrors,
-		type ReceiverInput
-	} from './ReceiverFields.svelte';
-	import { formatPot, isFixedIncomePot } from '#lib/texts/budget-pots.js';
+	import CountedTextarea from '#lib/components/CountedTextarea.svelte';
+	import CorrespondentFields, {
+		CORRESPONDENT_ADDRESSLINE_MAX_LENGTH,
+		CORRESPONDENT_BANK_MAX_LENGTH,
+		CORRESPONDENT_NAME_MAX_LENGTH,
+		type CorrespondentErrors,
+		type CorrespondentInput
+	} from './CorrespondentFields.svelte';
+	import { isFixedIncomePot } from '#lib/texts/budget-pots.js';
+	import BudgetPotSelect from '#lib/components/BudgetPotSelect.svelte';
 
 	interface Props {
 		accountingUnitKey: string;
@@ -122,8 +133,15 @@
 		return { rowKey: nextRowKey++, description: '', amount: '', depositAmount: '', state: 'Planned', ...values };
 	}
 
-	let title = $state(initialReceipt?.description ?? '');
+	let purpose = $state(initialReceipt?.purpose ?? '');
+	const initialComment = initialReceipt?.comment ?? '';
+	let comment = $state(initialComment);
+	/** Most receipts need no comment, its field is only shown once added or if the receipt has one */
+	let showComment = $state(!!initialComment);
+	let approvalComment = $state(initialReceipt?.approvalComment ?? '');
 	let receiptAt = $state(initialReceipt?.receiptAt ?? todayIso());
+	/** Empty while the money is not booked yet */
+	let bookedAt = $state(initialReceipt?.bookedAt ?? '');
 	let paymentType = $state<PaymentType>(initialReceipt?.paymentType ?? 'Bank');
 	let type = $state<ReceiptType>(initialReceipt?.type ?? 'Standard');
 	/**
@@ -133,14 +151,16 @@
 	 */
 	let budgetPotKey = $state(initialReceipt?.type === 'Standard' ? initialReceipt.budgetPot.key : '');
 	const needsBudgetPot = $derived(type === 'Standard');
-	let receiver = $state<ReceiverInput>({
-		name: initialReceipt?.receiver?.name ?? '',
-		iban: initialReceipt?.receiver?.iban ? formatIban(initialReceipt.receiver.iban) : '',
-		addressline1: initialReceipt?.receiver?.addressline1 ?? '',
-		addressline2: initialReceipt?.receiver?.addressline2 ?? ''
+	let correspondent = $state<CorrespondentInput>({
+		name: initialReceipt?.correspondent?.name ?? '',
+		iban: initialReceipt?.correspondent?.iban ? formatIban(initialReceipt.correspondent.iban) : '',
+		bank: initialReceipt?.correspondent?.bank ?? '',
+		addressline1: initialReceipt?.correspondent?.addressline1 ?? '',
+		addressline2: initialReceipt?.correspondent?.addressline2 ?? ''
 	});
-	// Cash is paid in person, an IBAN entered before switching to cash is not saved
-	const receiverIban = $derived(paymentType === 'Cash' ? '' : receiver.iban.trim());
+	// Cash is paid in person, an IBAN or bank entered before switching to cash is not saved
+	const correspondentIban = $derived(paymentType === 'Cash' ? '' : correspondent.iban.trim());
+	const correspondentBank = $derived(paymentType === 'Cash' ? '' : correspondent.bank.trim());
 	let positions = $state<PositionRow[]>(
 		initialReceipt
 			? initialReceipt.positions.map((position) =>
@@ -165,14 +185,12 @@
 		filledPositions.reduce((sum, row) => sum + (parseAmount(row.depositAmount) ?? 0), 0)
 	);
 
-	/**
-	 * Only money paid out goes to a receiver. Otherwise the receiver is hidden and not saved, but kept in the form in
-	 * case the total becomes negative again
-	 */
-	const showReceiver = $derived(totalAmount < 0);
-	const hasReceiver = $derived(
-		showReceiver &&
-			[receiver.name, receiverIban, receiver.addressline1, receiver.addressline2].some((value) => value.trim())
+	/** The other party receives the money paid out, or pays the money paid in */
+	const correspondentLabel = $derived(totalAmount > 0 ? 'Einzahler' : 'Empfänger');
+	const hasCorrespondent = $derived(
+		[correspondent.name, correspondentIban, correspondentBank, correspondent.addressline1, correspondent.addressline2].some((value) =>
+			value.trim()
+		)
 	);
 
 	/** State of the receipt: the earliest state of its positions */
@@ -186,6 +204,17 @@
 		for (const row of positions) row.state = state;
 	}
 
+	const allBooked = $derived(filledPositions.length > 0 && filledPositions.every((row) => row.state === 'Booked'));
+	/**
+	 * Once all positions become booked, the money was most likely booked today. Only on that change and only without a
+	 * date, so a receipt opened as booked and a date the user cleared or entered stay as they are.
+	 */
+	let wasAllBooked = untrack(() => allBooked);
+	$effect(() => {
+		if (allBooked && !wasAllBooked && !untrack(() => bookedAt)) bookedAt = todayIso();
+		wasAllBooked = allBooked;
+	});
+
 	// There is always a blank row at the end, so a new position can be entered right away
 	$effect.pre(() => {
 		const last = positions.at(-1);
@@ -196,53 +225,6 @@
 
 	/** The blank row at the end, it can't be removed */
 	const isNewRow = (row: PositionRow) => row === positions.at(-1) && isBlank(row);
-
-	let submitted = $state(false);
-	let serverErrors = $state<FormErrors>({});
-	let saving = $state(false);
-
-	const errors = $derived<FormErrors>({
-		title: title.trim().length > TITLE_MAX_LENGTH ? `Höchstens ${TITLE_MAX_LENGTH} Zeichen` : undefined,
-		receiptAt: receiptAt ? undefined : 'Bitte ein Datum angeben',
-		budgetPot: needsBudgetPot && !budgetPotKey ? 'Bitte einen Topf wählen' : undefined,
-		positions: filledPositions.length > MAX_POSITIONS ? `Höchstens ${MAX_POSITIONS} Positionen` : undefined,
-		positionRows: Object.fromEntries(filledPositions.map((row) => [row.rowKey, validatePosition(row)])),
-		receiver: validateReceiver()
-	});
-
-	/** A receipt may have no receiver, but one needs a name */
-	function validateReceiver(): ReceiverErrors {
-		if (!hasReceiver) return {};
-		const name = receiver.name.trim();
-		const tooLong = (value: string, maxLength: number) =>
-			value.trim().length > maxLength ? `Höchstens ${maxLength} Zeichen` : undefined;
-		return {
-			name: !name ? 'Bitte einen Namen angeben' : tooLong(name, RECEIVER_NAME_MAX_LENGTH),
-			iban: receiverIban && !isValidIban(receiverIban) ? 'Keine gültige IBAN' : undefined,
-			addressline1: tooLong(receiver.addressline1, RECEIVER_ADDRESSLINE_MAX_LENGTH),
-			addressline2: tooLong(receiver.addressline2, RECEIVER_ADDRESSLINE_MAX_LENGTH)
-		};
-	}
-	const isValid = $derived(
-		!errors.title &&
-			!errors.receiptAt &&
-			!errors.budgetPot &&
-			!errors.positions &&
-			!hasErrors(errors.receiver ?? {}) &&
-			Object.values(errors.positionRows ?? {}).every((rowErrors) => !hasErrors(rowErrors))
-	);
-
-	/** Client errors are shown after the first save attempt, server errors right away */
-	function shownError(field: 'title' | 'receiptAt' | 'budgetPot' | 'positions') {
-		return serverErrors[field] ?? (submitted ? errors[field] : undefined);
-	}
-	const shownReceiverErrors = $derived<ReceiverErrors>({
-		...(submitted ? errors.receiver : {}),
-		...serverErrors.receiver
-	});
-	function shownPositionError(row: PositionRow, field: keyof PositionErrors) {
-		return serverErrors.positionRows?.[row.rowKey]?.[field] ?? (submitted ? errors.positionRows?.[row.rowKey]?.[field] : undefined);
-	}
 
 	/** The fixed income pots are reserved for the receipt types booked on them */
 	const selectableGroups = $derived(
@@ -260,11 +242,77 @@
 			: undefined
 	);
 
-	const budgetPotLabel = $derived.by(() => {
-		if (!budgetPotKey) return undefined;
-		const pot = currentPots.find((pot) => pot.key === budgetPotKey) ?? otherPot;
-		return formatPot(pot ?? { key: budgetPotKey });
+	/** Whether receipts of the chosen pot require an approval ("Sperrvermerk") */
+	const needsApproval = $derived.by(() => {
+		if (!needsBudgetPot || !budgetPotKey) return false;
+		const pot = currentPots.find((pot) => pot.key === budgetPotKey);
+		if (pot) return pot.doReceiptsRequireApproval;
+		return initialReceipt?.budgetPot.key === budgetPotKey && initialReceipt.needsApproval;
 	});
+	/** An approval comment saved before stays visible, so it is not dropped unnoticed */
+	const showApprovalComment = $derived(needsApproval || !!initialReceipt?.approvalComment);
+
+	let submitted = $state(false);
+	let serverErrors = $state<FormErrors>({});
+	let saving = $state(false);
+
+	const errors = $derived<FormErrors>({
+		purpose: !purpose.trim()
+			? 'Bitte einen Verwendungszweck angeben'
+			: purpose.trim().length > PURPOSE_MAX_LENGTH
+				? `Höchstens ${PURPOSE_MAX_LENGTH} Zeichen`
+				: undefined,
+		comment: comment.length > COMMENT_MAX_LENGTH ? `Höchstens ${COMMENT_MAX_LENGTH} Zeichen` : undefined,
+		approvalComment:
+			showApprovalComment && approvalComment.length > APPROVAL_COMMENT_MAX_LENGTH
+				? `Höchstens ${APPROVAL_COMMENT_MAX_LENGTH} Zeichen`
+				: undefined,
+		receiptAt: receiptAt ? undefined : 'Bitte ein Datum angeben',
+		budgetPot: needsBudgetPot && !budgetPotKey ? 'Bitte einen Topf wählen' : undefined,
+		positions: filledPositions.length > MAX_POSITIONS ? `Höchstens ${MAX_POSITIONS} Positionen` : undefined,
+		positionRows: Object.fromEntries(filledPositions.map((row) => [row.rowKey, validatePosition(row)])),
+		correspondent: validateCorrespondent()
+	});
+
+	/** A receipt may have no correspondent, but one needs a name */
+	function validateCorrespondent(): CorrespondentErrors {
+		if (!hasCorrespondent) return {};
+		const name = correspondent.name.trim();
+		const tooLong = (value: string, maxLength: number) =>
+			value.trim().length > maxLength ? `Höchstens ${maxLength} Zeichen` : undefined;
+		return {
+			name: !name ? 'Bitte einen Namen angeben' : tooLong(name, CORRESPONDENT_NAME_MAX_LENGTH),
+			iban: correspondentIban && !isValidIban(correspondentIban) ? 'Keine gültige IBAN' : undefined,
+			bank: tooLong(correspondentBank, CORRESPONDENT_BANK_MAX_LENGTH),
+			addressline1: tooLong(correspondent.addressline1, CORRESPONDENT_ADDRESSLINE_MAX_LENGTH),
+			addressline2: tooLong(correspondent.addressline2, CORRESPONDENT_ADDRESSLINE_MAX_LENGTH)
+		};
+	}
+	const isValid = $derived(
+		!errors.purpose &&
+			!errors.comment &&
+			!errors.approvalComment &&
+			!errors.receiptAt &&
+			!errors.budgetPot &&
+			!errors.positions &&
+			!hasErrors(errors.correspondent ?? {}) &&
+			Object.values(errors.positionRows ?? {}).every((rowErrors) => !hasErrors(rowErrors))
+	);
+
+	/** Client errors are shown after the first save attempt, server errors right away */
+	function shownError(
+		field: 'purpose' | 'comment' | 'approvalComment' | 'receiptAt' | 'bookedAt' | 'budgetPot' | 'positions'
+	) {
+		return serverErrors[field] ?? (submitted ? errors[field] : undefined);
+	}
+	const shownCorrespondentErrors = $derived<CorrespondentErrors>({
+		...(submitted ? errors.correspondent : {}),
+		...serverErrors.correspondent
+	});
+	function shownPositionError(row: PositionRow, field: keyof PositionErrors) {
+		return serverErrors.positionRows?.[row.rowKey]?.[field] ?? (submitted ? errors.positionRows?.[row.rowKey]?.[field] : undefined);
+	}
+
 
 	function removePosition(row: PositionRow) {
 		positions = positions.filter((other) => other.rowKey !== row.rowKey);
@@ -277,17 +325,20 @@
 	/** Shows an InvalidInputError of the API at its field, e.g. "Positions[1].Amount" */
 	function showInvalidInput(field: string) {
 		const message = 'Ungültige Eingabe';
-		if (field === 'Description') serverErrors = { title: message };
+		if (field === 'Purpose') serverErrors = { purpose: message };
+		else if (field === 'Comment') serverErrors = { comment: message };
+		else if (field === 'ApprovalComment') serverErrors = { approvalComment: message };
 		else if (field === 'ReceiptAt') serverErrors = { receiptAt: 'Liegt nicht im Haushaltsjahr' };
+		else if (field === 'BookedAt') serverErrors = { bookedAt: message };
 		else if (field === 'BudgetPotKey' && needsBudgetPot) serverErrors = { budgetPot: message };
 		// The fixed income pot of the other types is only missing without a current budget
 		else if (field === 'BudgetPotKey') toast.error(NO_CURRENT_BUDGET_TEXT);
-		else if (field === 'Receiver.Iban') serverErrors = { receiver: { iban: 'Keine gültige IBAN' } };
-		else if (field.startsWith('Receiver.')) {
-			const receiverField = ({ Name: 'name', Addressline1: 'addressline1', Addressline2: 'addressline2' } as const)[
-				field.slice('Receiver.'.length) as 'Name' | 'Addressline1' | 'Addressline2'
-			];
-			if (receiverField) serverErrors = { receiver: { [receiverField]: message } };
+		else if (field === 'Correspondent.Iban') serverErrors = { correspondent: { iban: 'Keine gültige IBAN' } };
+		else if (field.startsWith('Correspondent.')) {
+			const correspondentField = (
+				{ Name: 'name', Bank: 'bank', Addressline1: 'addressline1', Addressline2: 'addressline2' } as const
+			)[field.slice('Correspondent.'.length) as 'Name' | 'Bank' | 'Addressline1' | 'Addressline2'];
+			if (correspondentField) serverErrors = { correspondent: { [correspondentField]: message } };
 			else toast.error('Die Eingaben sind ungültig');
 		} else {
 			const match = /^Positions\[(\d+)\]\.(\w+)$/.exec(field);
@@ -312,16 +363,20 @@
 		}));
 		const body = {
 			receiptAt,
-			description: emptyToNull(title),
+			bookedAt: bookedAt || null,
+			purpose: purpose.trim(),
+			comment: emptyToNull(comment),
+			approvalComment: showApprovalComment ? emptyToNull(approvalComment) : null,
 			paymentType,
 			type,
 			budgetPotKey: needsBudgetPot ? budgetPotKey : null,
-			receiver: hasReceiver
+			correspondent: hasCorrespondent
 				? {
-						name: receiver.name.trim(),
-						iban: receiverIban ? normalizeIban(receiverIban) : null,
-						addressline1: emptyToNull(receiver.addressline1),
-						addressline2: emptyToNull(receiver.addressline2)
+						name: correspondent.name.trim(),
+						iban: correspondentIban ? normalizeIban(correspondentIban) : null,
+						bank: correspondentBank || null,
+						addressline1: emptyToNull(correspondent.addressline1),
+						addressline2: emptyToNull(correspondent.addressline2)
 					}
 				: null
 		};
@@ -377,6 +432,9 @@
 	}
 
 	const cellInputClass = 'h-8';
+	/** Fixed widths of the fields in the row of dates, payment type and pot, the pot takes the remaining space */
+	const dateFieldClass = '@xl/field-group:w-36 @xl/field-group:shrink-0';
+	const paymentTypeFieldClass = '@xl/field-group:w-36 @xl/field-group:shrink-0';
 </script>
 
 {#snippet stateItems()}
@@ -402,9 +460,9 @@
 
 	<div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
 		<Field.Group>
-			<Field.Field data-invalid={!!shownError('title') || undefined}>
+			<Field.Field data-invalid={!!shownError('purpose') || undefined}>
 				<div class="flex items-center gap-1">
-					<Field.Label for="receipt-title" class="w-auto">Titel</Field.Label>
+					<Field.Label for="receipt-purpose" class="w-auto">Verwendungszweck</Field.Label>
 					<HelpHint label="Abrechnungstyp">
 						<p><ReceiptTypeBadge type="Standard" showStandard /> - eine normale Abrechnung, also bspw. ein Kauf, eine Veranstaltung oder eine Pfandrückgabe</p>
 						<p><ReceiptTypeBadge type="BudgetInstallment" showStandard /> - Einnahmen durch den StuRa</p>
@@ -427,20 +485,44 @@
 						</Select.Content>
 					</Select.Root>
 					<Input
-						id="receipt-title"
-						bind:value={title}
-						maxlength={TITLE_MAX_LENGTH}
+						id="receipt-purpose"
+						bind:value={purpose}
+						maxlength={PURPOSE_MAX_LENGTH}
 						placeholder="z. B. Sommerfest Getränke"
 						class="min-w-0 flex-1 text-base font-semibold"
-						aria-invalid={!!shownError('title') || undefined}
+						aria-invalid={!!shownError('purpose') || undefined}
+						aria-required="true"
 						autofocus={!isEdit}
 					/>
+					{#if !showComment}
+						<Button variant="outline" class="shrink-0" onclick={() => (showComment = true)}>
+							<PlusIcon />
+							Kommentar
+						</Button>
+					{/if}
 				</div>
-				<Field.Error errors={toFieldErrors(shownError('title'))} />
+				<Field.Error errors={toFieldErrors(shownError('purpose'))} />
 			</Field.Field>
 
-			<div class="grid gap-4 @sm/field-group:grid-cols-2 @lg/field-group:grid-cols-3">
-				<Field.Field data-invalid={!!shownError('receiptAt') || undefined}>
+			{#if showComment}
+				<Field.Field data-invalid={!!shownError('comment') || undefined}>
+					<Field.Label for="receipt-comment">Kommentar</Field.Label>
+					<!-- Added by the button, so the user wants to type right away; an existing comment is not focused -->
+					<CountedTextarea
+						id="receipt-comment"
+						bind:value={comment}
+						maxlength={COMMENT_MAX_LENGTH}
+						rows={2}
+						autofocus={!initialComment}
+						aria-invalid={!!shownError('comment') || undefined}
+					/>
+					<Field.Error errors={toFieldErrors(shownError('comment'))} />
+				</Field.Field>
+			{/if}
+
+			<!-- One row on wide panels: the dates and the payment type have fixed widths, the pot fills the rest -->
+			<div class="grid gap-4 @sm/field-group:grid-cols-2 @xl/field-group:flex">
+				<Field.Field class={dateFieldClass} data-invalid={!!shownError('receiptAt') || undefined}>
 					<Field.Label for="receipt-date">Datum</Field.Label>
 					<Input
 						id="receipt-date"
@@ -451,52 +533,23 @@
 					<Field.Error errors={toFieldErrors(shownError('receiptAt'))} />
 				</Field.Field>
 
-				{#if needsBudgetPot}
-					<Field.Field data-invalid={!!shownError('budgetPot') || undefined}>
-						<Field.Label for="receipt-pot">Topf</Field.Label>
-						<Select.Root
-							type="single"
-							bind:value={budgetPotKey}
-							onValueChange={clearServerErrors}
-						>
-							<Select.Trigger
-								id="receipt-pot"
-								class="w-full"
-								aria-invalid={!!shownError('budgetPot') || undefined}
-							>
-								{#if budgetPotLabel}
-									<span class="truncate">{budgetPotLabel}</span>
-								{:else}
-									<span class="text-muted-foreground">Topf wählen</span>
-								{/if}
-							</Select.Trigger>
-							<Select.Content preventScroll={false}>
-								{#if otherPot}
-									<Select.Group>
-										<Select.GroupHeading>Nicht im aktuellen Haushaltsplan</Select.GroupHeading>
-										<Select.Item value={otherPot.key} label={formatPot(otherPot)} />
-									</Select.Group>
-								{/if}
-								{#each selectableGroups as group (group.id)}
-									{#if group.pots.length > 0}
-										<Select.Group>
-											<Select.GroupHeading>{group.heading}</Select.GroupHeading>
-											{#each group.pots as pot (pot.key)}
-												<Select.Item value={pot.key} label={formatPot(pot)} />
-											{/each}
-										</Select.Group>
-									{/if}
-								{/each}
-								{#if !otherPot && currentPots.length === 0}
-									<p class="px-2 py-1.5 text-sm text-muted-foreground">Der aktuelle Haushaltsplan hat keine Töpfe</p>
-								{/if}
-							</Select.Content>
-						</Select.Root>
-						<Field.Error errors={toFieldErrors(shownError('budgetPot'))} />
-					</Field.Field>
-				{/if}
+				<Field.Field class={dateFieldClass} data-invalid={!!shownError('bookedAt') || undefined}>
+					<div class="flex items-center gap-1">
+						<Field.Label for="receipt-booked-at" class="w-auto">Buchungsdatum</Field.Label>
+						<HelpHint label="Buchungsdatum">
+							<p>Tag, an dem das Geld auf dem Konto bzw. in der Kasse gebucht wurde. Leer lassen, solange es noch nicht gebucht ist.</p>
+						</HelpHint>
+					</div>
+					<Input
+						id="receipt-booked-at"
+						type="date"
+						bind:value={bookedAt}
+						aria-invalid={!!shownError('bookedAt') || undefined}
+					/>
+					<Field.Error errors={toFieldErrors(shownError('bookedAt'))} />
+				</Field.Field>
 
-				<Field.Field>
+				<Field.Field class={paymentTypeFieldClass}>
 					<Field.Label for="receipt-payment-type">Zahlungsart</Field.Label>
 					<Select.Root type="single" bind:value={paymentType}>
 						<Select.Trigger id="receipt-payment-type" class="w-full">{paymentTypeLabels[paymentType]}</Select.Trigger>
@@ -507,18 +560,75 @@
 						</Select.Content>
 					</Select.Root>
 				</Field.Field>
+
+				{#if needsBudgetPot}
+					<Field.Field
+						class="min-w-0 @sm/field-group:col-span-2 @xl/field-group:flex-1"
+						data-invalid={!!shownError('budgetPot') || undefined}
+					>
+						<Field.Label for="receipt-pot">Topf</Field.Label>
+						<BudgetPotSelect
+							id="receipt-pot"
+							value={budgetPotKey}
+							groups={selectableGroups}
+							{otherPot}
+							invalid={!!shownError('budgetPot')}
+							onChange={(key) => {
+								budgetPotKey = key;
+								clearServerErrors();
+							}}
+						/>
+						<Field.Error errors={toFieldErrors(shownError('budgetPot'))} />
+					</Field.Field>
+				{/if}
+
 			</div>
+
+			{#if needsApproval}
+				<Alert.Root variant="warning">
+					<TriangleAlertIcon />
+					<Alert.Title>Diese Abrechnung muss freigegeben werden</Alert.Title>
+					<Alert.Description>
+						Der gewählte Topf hat einen Sperrvermerk. Bitte im Feld unten vermerken, durch wen und wann die Freigabe
+						erteilt wurde.
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
+
+			{#if showApprovalComment}
+				<Field.Field data-invalid={!!shownError('approvalComment') || undefined}>
+					<div class="flex items-center gap-1">
+						<Field.Label for="receipt-approval-comment" class="w-auto">Freigabe (Sperrvermerk)</Field.Label>
+						<HelpHint label="Sperrvermerk">
+							<p>
+								{needsApproval
+									? 'Abrechnungen dieses Topfes müssen freigegeben werden. Hier wird die Freigabe vermerkt, z. B. durch wen und wann sie erteilt wurde.'
+									: 'Der gewählte Topf erfordert keine Freigabe mehr. Der bisherige Vermerk bleibt erhalten, solange er nicht geleert wird.'}
+							</p>
+						</HelpHint>
+					</div>
+					<CountedTextarea
+						id="receipt-approval-comment"
+						bind:value={approvalComment}
+						maxlength={APPROVAL_COMMENT_MAX_LENGTH}
+						rows={2}
+						aria-invalid={!!shownError('approvalComment') || undefined}
+					/>
+					<Field.Error errors={toFieldErrors(shownError('approvalComment'))} />
+				</Field.Field>
+			{/if}
+
 		</Field.Group>
 
-		{#if showReceiver}
-			<ReceiverFields
-				{accountingUnitKey}
-				bind:receiver
-				{paymentType}
-				errors={shownReceiverErrors}
-				onSelect={clearServerErrors}
-			/>
-		{/if}
+		<CorrespondentFields
+			{accountingUnitKey}
+			bind:correspondent
+			label={correspondentLabel}
+			{paymentType}
+			errors={shownCorrespondentErrors}
+			onSelect={clearServerErrors}
+		/>
+
 
 		<section class="flex flex-col gap-3" aria-labelledby="receipt-positions-heading">
 			<h3 id="receipt-positions-heading" class="font-semibold">Positionen</h3>
@@ -552,7 +662,7 @@
 									<HelpHint label="Status">
 										<p><ReceiptStateBadge state="Planned" /> - Positionen bei denen bisher noch kein Geld geflossen ist, sie also nur geplant sind. Beträge können sich demanch noch frei ändern.</p>
 										<p><ReceiptStateBadge state="Payable" /> - Positionen bei denen noch kein Geld des Haushalts geflossen ist, welche aber bereits von jemandem bezahlt / eingenommen wurden. Es existiert normalerweise bereits eine Rechnung oder Eigenbeleg und der Betrag ist fest.</p>
-										<p><ReceiptStateBadge state="Completed" /> - Positionen bei denen Geld des Haushalts geflossen ist. Es wurde also bereits ein-/ausgezahlt.</p>
+										<p><ReceiptStateBadge state="Booked" /> - Positionen bei denen Geld des Haushalts geflossen ist. Es wurde also bereits ein-/ausgezahlt.</p>
 									</HelpHint>
 								</div>
 							</Table.Head>

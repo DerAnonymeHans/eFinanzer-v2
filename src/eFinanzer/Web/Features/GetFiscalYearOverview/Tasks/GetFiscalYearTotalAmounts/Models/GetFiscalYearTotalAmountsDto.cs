@@ -33,12 +33,12 @@ public record TotalAmountsByStateDto
     public required decimal Planned { get; init; }
 
     /// <summary>
-    /// Sum of the payable and completed positions
+    /// Sum of the payable and booked positions
     /// </summary>
     public required decimal Payable { get; init; }
 
     /// <summary>
-    /// Sum of the completed positions
+    /// Sum of the booked positions
     /// </summary>
-    public required decimal Completed { get; init; }
+    public required decimal Booked { get; init; }
 }

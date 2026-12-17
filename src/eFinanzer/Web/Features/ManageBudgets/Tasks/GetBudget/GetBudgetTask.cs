@@ -84,7 +84,7 @@ public class GetBudgetTask(
                                         r.Receipt.BudgetPotKey == p.BudgetPotKey &&
                                         r.State != ReceiptPositionState.Planned)
                             .Sum(r => r.Amount),
-                        CompletedBalance = context.ReceiptPositions
+                        BookedBalance = context.ReceiptPositions
                             .Where(r => r.Receipt!.AccountingUnitKey == p.AccountingUnitKey &&
                                         r.Receipt.FiscalYearKey == p.FiscalYearKey &&
                                         r.Receipt.BudgetPotKey == p.BudgetPotKey &&
@@ -104,8 +104,8 @@ public class GetBudgetTask(
             .Select(p => new CappedBalanceCalculator.Pot(p.Key, p.CappedByKey, p.Amount, p.PlannedBalance)).ToList());
         var payable = CappedBalanceCalculator.Calculate(expenditurePots
             .Select(p => new CappedBalanceCalculator.Pot(p.Key, p.CappedByKey, p.Amount, p.PayableBalance)).ToList());
-        var completed = CappedBalanceCalculator.Calculate(expenditurePots
-            .Select(p => new CappedBalanceCalculator.Pot(p.Key, p.CappedByKey, p.Amount, p.CompletedBalance)).ToList());
+        var booked = CappedBalanceCalculator.Calculate(expenditurePots
+            .Select(p => new CappedBalanceCalculator.Pot(p.Key, p.CappedByKey, p.Amount, p.BookedBalance)).ToList());
 
         var groupDtos = groups
             .Select(x => new
@@ -127,11 +127,11 @@ public class GetBudgetTask(
                             CappedByKey = p.CappedByKey,
                             PlannedBalanceWithoutCapping = p.PlannedBalance,
                             PayableBalanceWithoutCapping = p.PayableBalance,
-                            CompletedBalanceWithoutCapping = p.CompletedBalance,
+                            BookedBalanceWithoutCapping = p.BookedBalance,
                             // Income pots are not part of the calculation
                             PlannedBalanceWithCapping = planned.GetValueOrDefault(p.Key, p.PlannedBalance),
                             PayableBalanceWithCapping = payable.GetValueOrDefault(p.Key, p.PayableBalance),
-                            CompletedBalanceWithCapping = completed.GetValueOrDefault(p.Key, p.CompletedBalance),
+                            BookedBalanceWithCapping = booked.GetValueOrDefault(p.Key, p.BookedBalance),
                         })
                         .ToArray(),
                 },
@@ -149,6 +149,7 @@ public class GetBudgetTask(
             CreatedAt = budget.CreatedAt,
             SetApprovedBy = budget.SetApprovedBy,
             ApprovedAt = budget.ApprovedAt,
+            ApprovalComment = budget.ApprovalComment,
             ValidFrom = budget.ValidFrom,
             IncomeGroups = groupDtos.Where(x => x.Type == BudgetPotType.Income).Select(x => x.Group).ToArray(),
             ExpenditureGroups = groupDtos.Where(x => x.Type == BudgetPotType.Expenditure).Select(x => x.Group).ToArray(),

@@ -11,6 +11,10 @@ public record GetBudgetDto
     public required DateTimeOffset CreatedAt { get; init; }
     public string? SetApprovedBy { get; init; }
     public DateTimeOffset? ApprovedAt { get; init; }
+    /// <summary>
+    /// Comment given when the budget was approved, e.g. the resolution it was approved by
+    /// </summary>
+    public string? ApprovalComment { get; init; }
     public DateOnly? ValidFrom { get; init; }
     public required GroupDto[] IncomeGroups { get; init; }
     public required GroupDto[] ExpenditureGroups { get; init; }
@@ -47,13 +51,13 @@ public record GetBudgetDto
         /// </summary>
         public required decimal PlannedBalanceWithoutCapping { get; init; }
         /// <summary>
-        /// Sum of the position amounts of all receipts of the pot, that are payable or completed
+        /// Sum of the position amounts of all receipts of the pot, that are payable or booked
         /// </summary>
         public required decimal PayableBalanceWithoutCapping { get; init; }
         /// <summary>
-        /// Sum of the position amounts of all receipts of the pot that are completed
+        /// Sum of the position amounts of all receipts of the pot that are booked
         /// </summary>
-        public required decimal CompletedBalanceWithoutCapping { get; init; }
+        public required decimal BookedBalanceWithoutCapping { get; init; }
 
         /// <summary>
         /// <see cref="PlannedBalanceWithoutCapping"/> including the overspend of the pots capped by this pot. A capped
@@ -66,8 +70,8 @@ public record GetBudgetDto
         /// </summary>
         public required decimal PayableBalanceWithCapping { get; init; }
         /// <summary>
-        /// <see cref="CompletedBalanceWithoutCapping"/> with capping, see <see cref="PlannedBalanceWithCapping"/>
+        /// <see cref="BookedBalanceWithoutCapping"/> with capping, see <see cref="PlannedBalanceWithCapping"/>
         /// </summary>
-        public required decimal CompletedBalanceWithCapping { get; init; }
+        public required decimal BookedBalanceWithCapping { get; init; }
     }
 }

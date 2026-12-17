@@ -134,7 +134,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
 
         // Assert
         var states = result.Value!.Items.ToDictionary(x => x.Number, x => x.State);
-        // Completed and Planned: Planned comes first, although "completed" sorts before "planned" in the database
+        // Booked and Planned: Planned comes first, although "booked" sorts before "planned" in the database
         Assert.Equal(ReceiptPositionState.Planned, states["A1A"]);
         Assert.Equal(ReceiptPositionState.Payable, states["B2B"]);
         Assert.Null(states["C3C"]);
@@ -156,7 +156,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         var totals = await GetRunningTotals(new GetReceiptsFilter());
 
         // Assert
-        // A1A (bank): -15 completed and +4 planned, deposits +4 and -4. B2B (cash): -30 payable. C3C (cash): no positions
+        // A1A (bank): -15 booked and +4 planned, deposits +4 and -4. B2B (cash): -30 payable. C3C (cash): no positions
         Assert.Equal((-11m, 0m, 0m), totals["A1A"]);
         Assert.Equal((-11m, -30m, 0m), totals["B2B"]);
         Assert.Equal((-11m, -30m, 0m), totals["C3C"]);
@@ -167,16 +167,16 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
     {
         // Act
         var planned = await GetRunningTotals(new GetReceiptsFilter { RunningTotalStates = [ReceiptPositionState.Planned] });
-        var completed = await GetRunningTotals(new GetReceiptsFilter { RunningTotalStates = [ReceiptPositionState.Booked] });
+        var booked = await GetRunningTotals(new GetReceiptsFilter { RunningTotalStates = [ReceiptPositionState.Booked] });
 
         // Assert
-        // A1A is planned as a whole, so its completed position is summed up as well
+        // A1A is planned as a whole, so its booked position is summed up as well
         Assert.Equal((-11m, 0m, 0m), planned["A1A"]);
         // B2B is payable and C3C has no state, so they are neither summed up nor get running totals
         Assert.Equal((0m, 0m, 0m), planned["B2B"]);
         Assert.Equal((0m, 0m, 0m), planned["C3C"]);
-        // No receipt is completed as a whole, although A1A has a completed position
-        Assert.All(completed.Values, x => Assert.Equal((0m, 0m, 0m), x));
+        // No receipt is booked as a whole, although A1A has a booked position
+        Assert.All(booked.Values, x => Assert.Equal((0m, 0m, 0m), x));
     }
 
     [Fact]
@@ -263,8 +263,8 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         { "without deposit amount", new GetReceiptsFilter { HasDepositAmount = false }, ["C3C", "B2B"] },
         { "receipt state planned", new GetReceiptsFilter { States = [ReceiptPositionState.Planned] }, ["A1A"] },
         { "receipt state payable", new GetReceiptsFilter { States = [ReceiptPositionState.Payable] }, ["B2B"] },
-        // A1A has a completed position, but its state is planned
-        { "receipt state completed", new GetReceiptsFilter { States = [ReceiptPositionState.Booked] }, [] },
+        // A1A has a booked position, but its state is planned
+        { "receipt state booked", new GetReceiptsFilter { States = [ReceiptPositionState.Booked] }, [] },
         { "several receipt states", new GetReceiptsFilter { States = [ReceiptPositionState.Payable, ReceiptPositionState.Planned] }, ["B2B", "A1A"] },
         { "several position states", new GetReceiptsFilter { PositionStates = [ReceiptPositionState.Payable, ReceiptPositionState.Planned] }, ["B2B", "A1A"] },
         { "empty position states", new GetReceiptsFilter { PositionStates = [] }, ["C3C", "B2B", "A1A"] },

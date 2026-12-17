@@ -26,7 +26,7 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
                 ApprovalComment = "Freigegeben",
                 BookedAt = new DateOnly(2026, 3, 4),
                 Type = ReceiptType.Carryover,
-                Correspondent = new ReceiptCorrespondent { Name = "Müller", Iban = "DE89370400440532013000" },
+                Correspondent = new ReceiptCorrespondent { Name = "Müller", Iban = "DE89370400440532013000", Bank = "Sparkasse" },
             },
             Receipt("A1B", _budgetPots.Fsr2027, fiscalYearKey: "2027") with { Purpose = "Anderes Jahr" });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -148,7 +148,7 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
         // No budget contains the pot
         Assert.Null(receipt.BudgetPot.Name);
         Assert.False(receipt.NeedsApproval);
-        Assert.Equal(new ReceiptCorrespondentDto { Name = "Müller", Iban = "DE89370400440532013000" }, receipt.Correspondent);
+        Assert.Equal(new ReceiptCorrespondentDto { Name = "Müller", Iban = "DE89370400440532013000", Bank = "Sparkasse" }, receipt.Correspondent);
         Assert.Equal(["Bier", "Pfand"], receipt.Positions.Select(x => x.Description));
         Assert.Equal([-15m, 4m], receipt.Positions.Select(x => x.Amount));
     }

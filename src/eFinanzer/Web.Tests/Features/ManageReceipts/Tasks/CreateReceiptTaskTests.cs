@@ -33,7 +33,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         ApprovalComment = "Freigegeben durch Vorstand",
         PaymentType = PaymentType.Cash,
         Type = ReceiptType.Standard,
-        Correspondent = new ReceiptCorrespondentDto { Name = "Getränke Müller", Iban = "DE89 3704 0044 0532 0130 00" },
+        Correspondent = new ReceiptCorrespondentDto { Name = "Getränke Müller", Iban = "DE89 3704 0044 0532 0130 00", Bank = " Sparkasse " },
         BudgetPotKey = _budgetPots.Fsr2026,
         Positions =
         [
@@ -76,7 +76,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal(ReceiptType.Standard, stored.Type);
         Assert.Equal(_budgetPots.Fsr2026, stored.BudgetPotKey);
         // The IBAN is stored without spaces
-        Assert.Equal(new ReceiptCorrespondent { Name = "Getränke Müller", Iban = "DE89370400440532013000" }, stored.Correspondent);
+        Assert.Equal(new ReceiptCorrespondent { Name = "Getränke Müller", Iban = "DE89370400440532013000", Bank = "Sparkasse" }, stored.Correspondent);
 
         var positions = stored.Positions!.OrderBy(x => x.Id).ToList();
         Assert.Equal(2, positions.Count);
@@ -283,6 +283,7 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         { "Type", x => x with { Type = (ReceiptType)42 } },
         { "Correspondent.Name", x => x with { Correspondent = new ReceiptCorrespondentDto { Name = " " } } },
         { "Correspondent.Iban", x => x with { Correspondent = new ReceiptCorrespondentDto { Name = "Müller", Iban = "DE89 3704 0044 0532 0130 01" } } },
+        { "Correspondent.Bank", x => x with { Correspondent = new ReceiptCorrespondentDto { Name = "Müller", Bank = new string('a', 101) } } },
         { "Positions", x => x with { Positions = null! } },
         { "Positions[1].Description", x => x with { Positions = [x.Positions[0], x.Positions[1] with { Description = "" }] } },
         { "Positions[0].Amount", x => x with { Positions = [x.Positions[0] with { Amount = 1.005m }] } },

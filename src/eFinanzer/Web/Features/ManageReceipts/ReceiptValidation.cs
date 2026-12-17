@@ -20,6 +20,7 @@ public static partial class ReceiptValidation
     public const int CommentMaxLength = 200;
     public const int ApprovalCommentMaxLength = 300;
     public const int CorrespondentNameMaxLength = 100;
+    public const int CorrespondentBankMaxLength = 100;
     public const int CorrespondentAddresslineMaxLength = 100;
     public const int MaxPositions = 20;
     private const int AmountDecimals = 2;
@@ -131,6 +132,9 @@ public static partial class ReceiptValidation
 
         if (string.IsNullOrWhiteSpace(correspondent.Name) || correspondent.Name.Trim().Length > CorrespondentNameMaxLength)
             return new InvalidInputError("Correspondent.Name", $"Name must be between 1 and {CorrespondentNameMaxLength} characters long");
+
+        if (correspondent.Bank?.Trim().Length > CorrespondentBankMaxLength)
+            return new InvalidInputError("Correspondent.Bank", $"Bank must not be longer than {CorrespondentBankMaxLength} characters");
 
         if (correspondent.Addressline1?.Length > CorrespondentAddresslineMaxLength)
             return new InvalidInputError("Correspondent.Addressline1", $"Addressline1 must not be longer than {CorrespondentAddresslineMaxLength} characters");

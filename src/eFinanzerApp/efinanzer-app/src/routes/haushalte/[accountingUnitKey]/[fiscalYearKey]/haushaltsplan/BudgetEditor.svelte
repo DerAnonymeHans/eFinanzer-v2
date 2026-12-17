@@ -22,6 +22,7 @@
 	import type { BudgetComparisons } from './comparisons.svelte.js';
 	import { nonDefaultColumns } from './budget-comparison-url.js';
 	import {
+		numberedPotCount,
 		balancesByPotKey,
 		createDefaultGroupRow,
 		createIncomeGroupRows,
@@ -44,7 +45,7 @@
 	import { emptyTableErrors } from '#lib/components/budget-table/budget-table-errors.js';
 
 	/** Columns of the edited budget, the pots are entered there */
-	const EDIT_COLUMNS: BudgetColumn[] = ['description', 'amount'];
+	const EDIT_COLUMNS: BudgetColumn[] = ['description', 'approval', 'cappedBy', 'amount'];
 
 	interface Props {
 		accountingUnitKey: string;
@@ -184,8 +185,8 @@
 			title: emptyToNull(title),
 			description: emptyToNull(description),
 			validFrom: validFrom || null,
-			incomeGroups: toGroupInputs(income.groups),
-			expenditureGroups: toGroupInputs(expenditure.groups)
+			incomeGroups: toGroupInputs(income.groups, 'income'),
+			expenditureGroups: toGroupInputs(expenditure.groups, 'expenditure')
 		};
 		if (initial) {
 			return apiClient.PUT('/api/manage-budgets/update-budget', {
@@ -347,6 +348,7 @@
 		<BudgetTable
 			side="expenditure"
 			bind:reference={expenditure}
+			potNumberOffset={numberedPotCount(income.groups)}
 			comparisons={comparisons.budgets('expenditure')}
 			editable
 			errors={shownTableErrors}

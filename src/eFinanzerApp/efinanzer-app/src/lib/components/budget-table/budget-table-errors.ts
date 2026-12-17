@@ -13,6 +13,7 @@ export interface PotErrors {
 	key?: string;
 	name?: string;
 	amount?: string;
+	cappedBy?: string;
 }
 
 /** Errors of the groups and pots of the BudgetTable, by their row key */

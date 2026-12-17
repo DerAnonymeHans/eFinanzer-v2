@@ -53,6 +53,7 @@ public class GetReceiptCorrespondentsTask(
             {
                 x.Correspondent!.Name,
                 x.Correspondent.Iban,
+                x.Correspondent.Bank,
                 x.Correspondent.Addressline1,
                 x.Correspondent.Addressline2,
             })
@@ -60,6 +61,7 @@ public class GetReceiptCorrespondentsTask(
             {
                 Name = x.Key.Name,
                 Iban = x.Key.Iban,
+                Bank = x.Key.Bank,
                 Addressline1 = x.Key.Addressline1,
                 Addressline2 = x.Key.Addressline2,
                 LastReceiptAt = x.Max(r => r.ReceiptAt),
@@ -68,6 +70,7 @@ public class GetReceiptCorrespondentsTask(
             .OrderByDescending(x => x.LastReceiptAt)
             .ThenBy(x => x.Name)
             .ThenBy(x => x.Iban)
+            .ThenBy(x => x.Bank)
             .ThenBy(x => x.Addressline1)
             .ThenBy(x => x.Addressline2)
             .ToPage(pagination, ct);

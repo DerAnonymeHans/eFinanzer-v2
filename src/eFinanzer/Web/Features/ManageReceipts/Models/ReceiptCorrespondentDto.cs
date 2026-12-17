@@ -9,6 +9,7 @@ public record ReceiptCorrespondentDto
 {
     public required string Name { get; init; }
     public string? Iban { get; init; }
+    public string? Bank { get; init; }
     public string? Addressline1 { get; init; }
     public string? Addressline2 { get; init; }
 
@@ -18,6 +19,7 @@ public record ReceiptCorrespondentDto
         {
             Name = correspondent.Name,
             Iban = correspondent.Iban,
+            Bank = correspondent.Bank,
             Addressline1 = correspondent.Addressline1,
             Addressline2 = correspondent.Addressline2,
         };
@@ -29,6 +31,7 @@ public record ReceiptCorrespondentDto
     {
         Name = Name.Trim(),
         Iban = ReceiptValidation.NormalizeIban(Iban),
+        Bank = string.IsNullOrWhiteSpace(Bank) ? null : Bank.Trim(),
         Addressline1 = string.IsNullOrWhiteSpace(Addressline1) ? null : Addressline1.Trim(),
         Addressline2 = string.IsNullOrWhiteSpace(Addressline2) ? null : Addressline2.Trim(),
     };
