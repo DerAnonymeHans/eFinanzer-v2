@@ -33,4 +33,14 @@ public record BudgetPotInput
     /// Planned income or expenditure, depending on the side of the budget the pot is on.
     /// </summary>
     public decimal Amount { get; init; }
+    /// <summary>
+    /// Whether every receipt for this pot requires an approval ("Sperrvermerk")
+    /// </summary>
+    public bool DoReceiptsRequireApproval { get; init; }
+    /// <summary>
+    /// Key of the pot of the same budget that caps this pot ("gedeckelt durch"). This pot may then spend more than its
+    /// amount, the overspend is taken from the capping pot. Only allowed between expenditure pots, may cross groups
+    /// and must not be cyclic.
+    /// </summary>
+    public string? CappedByKey { get; init; }
 }

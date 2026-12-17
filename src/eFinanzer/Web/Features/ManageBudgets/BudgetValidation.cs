@@ -52,8 +52,60 @@ public static partial class BudgetValidation
         if (missingIncomePotKey is not null)
             return new InvalidInputError("IncomeGroups", $"The income pot '{missingIncomePotKey}' is required");
 
-        return ValidateGroups("ExpenditureGroups", expenditureGroups, potKeys);
+        var expenditureValidation = ValidateGroups("ExpenditureGroups", expenditureGroups, potKeys);
+        if (expenditureValidation.IsError)
+            return expenditureValidation;
+
+        return ValidateCapping(incomeGroups!, expenditureGroups!);
     }
+
+    /// <summary>
+    /// Only expenditure pots may be capped, by another expenditure pot of the same budget. As every pot has at most
+    /// one capping pot, following the chain of capping pots from every pot is enough to find cycles.
+    /// </summary>
+    private static Result ValidateCapping(BudgetGroupInput[] incomeGroups, BudgetGroupInput[] expenditureGroups)
+    {
+        foreach (var (pot, field) in WithFields("IncomeGroups", incomeGroups))
+        {
+            if (pot.CappedByKey is not null)
+                return new InvalidInputError(field, "Only expenditure pots can be capped");
+        }
+
+        var expenditurePots = WithFields("ExpenditureGroups", expenditureGroups).ToList();
+        var cappedByKeyByPotKey = expenditurePots.ToDictionary(x => x.Pot.Key, x => x.Pot.CappedByKey);
+        foreach (var (pot, field) in expenditurePots)
+        {
+            if (pot.CappedByKey is null)
+                continue;
+
+            if (pot.CappedByKey == pot.Key)
+                return new InvalidInputError(field, $"Pot '{pot.Key}' can not be capped by itself");
+
+            if (!cappedByKeyByPotKey.ContainsKey(pot.CappedByKey))
+                return new InvalidInputError(field, $"Pot '{pot.Key}' can only be capped by an expenditure pot of the same budget, '{pot.CappedByKey}' is none");
+        }
+
+        // Pots whose chain of capping pots is known to end without a cycle
+        var acyclicPotKeys = new HashSet<string>();
+        var fieldsByPotKey = expenditurePots.ToDictionary(x => x.Pot.Key, x => x.Field);
+        foreach (var (pot, _) in expenditurePots)
+        {
+            var potKeyChain = new HashSet<string>();
+            for (string? potKey = pot.Key; potKey is not null && !acyclicPotKeys.Contains(potKey); potKey = cappedByKeyByPotKey[potKey])
+            {
+                // Reported on the pot closing the cycle, the chain may have started at a pot leading into it
+                if (!potKeyChain.Add(potKey))
+                    return new InvalidInputError(fieldsByPotKey[potKey], $"The capping of pot '{potKey}' is cyclic");
+            }
+
+            acyclicPotKeys.UnionWith(potKeyChain);
+        }
+
+        return Result.Ok();
+    }
+
+    private static IEnumerable<(BudgetPotInput Pot, string Field)> WithFields(string field, BudgetGroupInput[] groups)
+        => groups.SelectMany((group, i) => group.Pots.Select((pot, j) => (pot, $"{field}[{i}].Pots[{j}].CappedByKey")));
 
     /// <param name="field">Name of the validated side, used in the field name of errors</param>
     /// <param name="groups">Groups of the validated side</param>

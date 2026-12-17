@@ -33,16 +33,41 @@ public record GetBudgetDto
         /// </summary>
         public required decimal Amount { get; init; }
         /// <summary>
+        /// Whether every receipt for this pot requires an approval ("Sperrvermerk")
+        /// </summary>
+        public required bool DoReceiptsRequireApproval { get; init; }
+        /// <summary>
+        /// Key of the pot of the same budget capping this pot ("gedeckelt durch"), see
+        /// <see cref="PlannedBalanceWithCapping"/>
+        /// </summary>
+        public string? CappedByKey { get; init; }
+
+        /// <summary>
         /// Sum of the position amounts of all receipts of the pot.
         /// </summary>
-        public required decimal PlannedBalance { get; init; }
+        public required decimal PlannedBalanceWithoutCapping { get; init; }
         /// <summary>
         /// Sum of the position amounts of all receipts of the pot, that are payable or completed
         /// </summary>
-        public required decimal PayableBalance { get; init; }
+        public required decimal PayableBalanceWithoutCapping { get; init; }
         /// <summary>
         /// Sum of the position amounts of all receipts of the pot that are completed
         /// </summary>
-        public required decimal CompletedBalance { get; init; }
+        public required decimal CompletedBalanceWithoutCapping { get; init; }
+
+        /// <summary>
+        /// <see cref="PlannedBalanceWithoutCapping"/> including the overspend of the pots capped by this pot. A capped
+        /// pot never exceeds its amount, its overspend is moved to the capping pot instead. A pot that is not capped
+        /// keeps its overspend. Equals the balance without capping for income pots.
+        /// </summary>
+        public required decimal PlannedBalanceWithCapping { get; init; }
+        /// <summary>
+        /// <see cref="PayableBalanceWithoutCapping"/> with capping, see <see cref="PlannedBalanceWithCapping"/>
+        /// </summary>
+        public required decimal PayableBalanceWithCapping { get; init; }
+        /// <summary>
+        /// <see cref="CompletedBalanceWithoutCapping"/> with capping, see <see cref="PlannedBalanceWithCapping"/>
+        /// </summary>
+        public required decimal CompletedBalanceWithCapping { get; init; }
     }
 }

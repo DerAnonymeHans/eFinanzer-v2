@@ -91,17 +91,76 @@ public class GetBudgetTaskTests(DatabaseFixture database) : DatabaseTest(databas
         Assert.True(result.IsSuccess);
         var pots = Assert.Single(result.Value.ExpenditureGroups).Pots;
         var sommerfest = Assert.Single(pots, x => x.Key == "SOMM");
-        Assert.Equal(-160m, sommerfest.PlannedBalance);
-        Assert.Equal(-60m, sommerfest.PayableBalance);
-        Assert.Equal(-20m, sommerfest.CompletedBalance);
+        Assert.Equal(-160m, sommerfest.PlannedBalanceWithoutCapping);
+        Assert.Equal(-60m, sommerfest.PayableBalanceWithoutCapping);
+        Assert.Equal(-20m, sommerfest.CompletedBalanceWithoutCapping);
 
         var buero = Assert.Single(pots, x => x.Key == "P26");
-        Assert.Equal(0m, buero.PlannedBalance);
-        Assert.Equal(0m, buero.PayableBalance);
-        Assert.Equal(0m, buero.CompletedBalance);
+        Assert.Equal(0m, buero.PlannedBalanceWithoutCapping);
+        Assert.Equal(0m, buero.PayableBalanceWithoutCapping);
+        Assert.Equal(0m, buero.CompletedBalanceWithoutCapping);
 
         var carryOver = Assert.Single(Assert.Single(result.Value.IncomeGroups).Pots, x => x.Key == CarryOverKey);
-        Assert.Equal(150m, carryOver.CompletedBalance);
+        Assert.Equal(150m, carryOver.CompletedBalanceWithoutCapping);
+    }
+
+    [Fact]
+    public async Task Get_CappedPots_ReturnsBalancesWithAndWithoutCapping()
+    {
+        // Arrange
+        var created = await new CreateBudgetTask(Database.CreateContext(), new FixedTimeProvider(),
+            NullLogger<CreateBudgetTask>.Instance).Create(new CreateBudgetCommand
+        {
+            AccountingUnitKey = "fsr",
+            FiscalYearKey = "2026",
+            Key = "HH26B",
+            CreatorId = "alice",
+            IncomeGroups = [FixedIncomeGroup()],
+            ExpenditureGroups =
+            [
+                new BudgetGroupInput
+                {
+                    Key = "G1",
+                    Pots = [new BudgetPotInput { Key = "SOMM", Name = "Sommerfest", Amount = 100m, CappedByKey = "P26", DoReceiptsRequireApproval = true }],
+                },
+                // Capping across groups
+                new BudgetGroupInput { Key = "G2", Pots = [new BudgetPotInput { Key = "P26", Name = "Büro", Amount = 200m }] },
+            ],
+        }, TestContext.Current.CancellationToken);
+        Assert.True(created.IsSuccess);
+
+        Context.Receipts.AddRange(
+            Receipt("A1A", "SOMM", positions:
+            [
+                Position("Getränke", -100m, ReceiptPositionState.Planned),
+                Position("Essen", -50m, ReceiptPositionState.Completed),
+            ]),
+            Receipt("A1B", "P26", positions: [Position("Papier", -80m, ReceiptPositionState.Completed)]),
+            Receipt("A1C", CarryOverKey, positions: [Position("Übertrag", 150m)]) with { Type = ReceiptType.Carryover });
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Get("fsr", "2026", "HH26B", CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var pots = result.Value.ExpenditureGroups.SelectMany(x => x.Pots).ToList();
+        var sommerfest = Assert.Single(pots, x => x.Key == "SOMM");
+        Assert.Equal(("P26", true), (sommerfest.CappedByKey, sommerfest.DoReceiptsRequireApproval));
+        Assert.Equal((-150m, -50m, -50m),
+            (sommerfest.PlannedBalanceWithoutCapping, sommerfest.PayableBalanceWithoutCapping, sommerfest.CompletedBalanceWithoutCapping));
+        Assert.Equal((-100m, -50m, -50m),
+            (sommerfest.PlannedBalanceWithCapping, sommerfest.PayableBalanceWithCapping, sommerfest.CompletedBalanceWithCapping));
+
+        var buero = Assert.Single(pots, x => x.Key == "P26");
+        Assert.Equal(((string?)null, false), (buero.CappedByKey, buero.DoReceiptsRequireApproval));
+        Assert.Equal((-80m, -80m, -80m),
+            (buero.PlannedBalanceWithoutCapping, buero.PayableBalanceWithoutCapping, buero.CompletedBalanceWithoutCapping));
+        Assert.Equal((-130m, -80m, -80m),
+            (buero.PlannedBalanceWithCapping, buero.PayableBalanceWithCapping, buero.CompletedBalanceWithCapping));
+
+        var carryOver = Assert.Single(Assert.Single(result.Value.IncomeGroups).Pots, x => x.Key == CarryOverKey);
+        Assert.Equal((150m, 150m), (carryOver.CompletedBalanceWithoutCapping, carryOver.CompletedBalanceWithCapping));
     }
 
     // FixedTimeProvider.DefaultNow is 2026-10-19

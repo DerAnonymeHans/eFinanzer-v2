@@ -186,8 +186,15 @@ namespace eFinanzer.Migrations
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");
 
+                    b.Property<string>("CappedByBudgetPotKey")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
                     b.Property<string>("Description")
                         .HasColumnType("text");
+
+                    b.Property<bool>("DoReceiptsRequireApproval")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("FiscalYearKey")
                         .IsRequired()
@@ -203,6 +210,8 @@ namespace eFinanzer.Migrations
                     b.HasIndex("BudgetGroupId");
 
                     b.HasIndex("AccountingUnitKey", "FiscalYearKey", "BudgetPotKey");
+
+                    b.HasIndex("AccountingUnitKey", "FiscalYearKey", "CappedByBudgetPotKey");
 
                     b.ToTable("BudgetPotVersions");
                 });
@@ -475,11 +484,19 @@ namespace eFinanzer.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("eFinanzer.Common.Database.Models.BudgetPot", "CappedByBudgetPot")
+                        .WithMany()
+                        .HasForeignKey("AccountingUnitKey", "FiscalYearKey", "CappedByBudgetPotKey")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_BudgetPotVersions_BudgetPots_AccountingUnitKey_FiscalYearK~1");
+
                     b.Navigation("AccountingUnit");
 
                     b.Navigation("BudgetGroup");
 
                     b.Navigation("BudgetPot");
+
+                    b.Navigation("CappedByBudgetPot");
 
                     b.Navigation("FiscalYear");
                 });
