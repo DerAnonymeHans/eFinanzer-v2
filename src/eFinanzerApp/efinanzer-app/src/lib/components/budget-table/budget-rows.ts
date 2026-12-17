@@ -22,6 +22,13 @@ export interface BudgetPotRow {
 	description: string | null;
 	/** Planned income or expenditure, depending on the side of the pot */
 	amount: string;
+	/** Every receipt of the pot requires an approval ("Sperrvermerk") */
+	doReceiptsRequireApproval: boolean;
+	/**
+	 * Key of the expenditure pot of the same budget that covers the overspend of this pot ("gedeckelt durch"), null if
+	 * the pot is not capped. Only expenditure pots can be capped.
+	 */
+	cappedByKey: string | null;
 }
 
 export interface BudgetGroupRow {
@@ -36,31 +43,53 @@ export interface BudgetGroupRow {
 	pots: BudgetPotRow[];
 }
 
-/**
- * Sums of the receipt positions booked on a pot. Each includes the later states: planned is the sum of all
- * positions, payable leaves out the planned ones and completed only counts completed positions.
- */
-export interface PotBalances {
+/** The balances of a pot in the three states, see PotBalances */
+export interface BalancesByState {
 	planned: number;
 	payable: number;
-	completed: number;
+	booked: number;
+}
+
+/**
+ * Sums of the receipt positions booked on a pot. Each includes the later states: planned is the sum of all
+ * positions, payable leaves out the planned ones and booked only counts booked positions.
+ *
+ * The shown balances include the capping ("Deckelung"): a capped pot never spends more than its amount, its overspend
+ * is added to the pot capping it. The balances without capping are only the receipts of the pot itself.
+ */
+export interface PotBalances extends BalancesByState {
+	withoutCapping: BalancesByState;
 }
 
 /**
  * Columns a budget can show in the BudgetTable, next to the key and name of the pots. The amount is the planned income
  * or expenditure, the difference compares the one of a compared budget with the one of the reference.
  */
-export type BudgetColumn = 'description' | 'amount' | 'difference' | 'plannedBalance' | 'payableBalance' | 'completedBalance';
+export type BudgetColumn =
+	| 'description'
+	| 'approval'
+	| 'cappedBy'
+	| 'amount'
+	| 'difference'
+	| 'plannedBalance'
+	| 'payableBalance'
+	| 'bookedBalance';
 
 /** Order of the columns of a budget, whatever order they were chosen in */
 export const BUDGET_COLUMN_ORDER: BudgetColumn[] = [
 	'description',
+	'approval',
+	'cappedBy',
 	'amount',
 	'difference',
 	'plannedBalance',
 	'payableBalance',
-	'completedBalance'
+	'bookedBalance'
 ];
+
+/** Only expenditure pots can be capped, the income side never shows the column */
+export const columnsOfSide = (columns: BudgetColumn[], side: BudgetSide) =>
+	side === 'income' ? columns.filter((column) => column !== 'cappedBy') : columns;
 
 export function sortColumns(columns: BudgetColumn[]): BudgetColumn[] {
 	return BUDGET_COLUMN_ORDER.filter((column) => columns.includes(column));
@@ -119,7 +148,9 @@ export function toGroupRows(groups: Budget['incomeGroups'], { keysLocked = true 
 			fixed: isFixedIncomePot(pot.key),
 			name: pot.name,
 			description: pot.description ?? null,
-			amount: formatAmountInput(pot.amount)
+			amount: formatAmountInput(pot.amount),
+			doReceiptsRequireApproval: pot.doReceiptsRequireApproval,
+			cappedByKey: pot.cappedByKey ?? null
 		}))
 	}));
 	const defaultGroup = rows.find(isDefaultGroup) ?? createDefaultGroupRow([]);
@@ -136,9 +167,14 @@ export function balancesByPotKey(groups: Budget['incomeGroups']): Record<string,
 			group.pots.map((pot) => [
 				pot.key,
 				{
-					planned: Number(pot.plannedBalance),
-					payable: Number(pot.payableBalance),
-					completed: Number(pot.completedBalance)
+					planned: Number(pot.plannedBalanceWithCapping),
+					payable: Number(pot.payableBalanceWithCapping),
+					booked: Number(pot.bookedBalanceWithCapping),
+					withoutCapping: {
+						planned: Number(pot.plannedBalanceWithoutCapping),
+						payable: Number(pot.payableBalanceWithoutCapping),
+						booked: Number(pot.bookedBalanceWithoutCapping)
+					}
 				}
 			])
 		)
@@ -186,7 +222,9 @@ export function createPotRow(): BudgetPotRow {
 		fixed: false,
 		name: '',
 		description: null,
-		amount: ''
+		amount: '',
+		doReceiptsRequireApproval: false,
+		cappedByKey: null
 	};
 }
 
@@ -392,4 +430,12 @@ function buildEditLayout(reference: BudgetGroupRow[], comparisons: BudgetGroupRo
 	}
 
 	return { grouped: true, groups };
+}
+
+/**
+ * How many pots of the groups get a running number, all except the fixed income pots. The expenditure side continues
+ * the numbers after the income side, so a pot has the same number in the BudgetTable and when choosing it for a receipt.
+ */
+export function numberedPotCount(groups: BudgetGroupRow[]): number {
+	return groups.flatMap((group) => group.pots).filter((pot) => !isFixedIncomePot(pot.key.trim())).length;
 }

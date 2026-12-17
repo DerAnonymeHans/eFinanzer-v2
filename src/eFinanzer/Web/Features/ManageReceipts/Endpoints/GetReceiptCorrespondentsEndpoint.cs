@@ -5,28 +5,28 @@ using eFinanzer.Common.Endpoints;
 using eFinanzer.Common.Pagination;
 using eFinanzer.Common.Pagination.Errors;
 using eFinanzer.Common.Results.Errors;
-using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptReceivers;
-using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptReceivers.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptCorrespondents;
+using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptCorrespondents.Models;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
 namespace eFinanzer.Features.ManageReceipts.Endpoints;
 
-public class GetReceiptReceiversEndpoint : IEndpoint
+public class GetReceiptCorrespondentsEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
-        => app.MapGet("/manage-receipts/list-receipt-receivers", Handle)
-            .WithName("GetReceiptReceivers")
+        => app.MapGet("/manage-receipts/list-receipt-correspondents", Handle)
+            .WithName("GetReceiptCorrespondents")
             .WithTags("ManageReceipts");
 
     private static async Task<Results<
-        Ok<Page<GetReceiptReceiverDto>>,
+        Ok<Page<GetReceiptCorrespondentDto>>,
         BadRequest<InvalidOffsetPaginationError>,
         NotFound<NotFoundError>>> Handle(
         [FromQuery] string accountingUnitKey,
         [FromQuery] string? search,
         [AsParameters] OffsetPagination pagination,
-        IGetReceiptReceiversTask task,
+        IGetReceiptCorrespondentsTask task,
         ClaimsPrincipal user,
         CancellationToken ct)
     {

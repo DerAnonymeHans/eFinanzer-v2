@@ -8,6 +8,7 @@ import type { Budget, BudgetListItem, UserAccess } from '#lib/api/types.js';
 import { confirmState } from '#lib/components/confirm-dialog/confirmDialog.svelte.js';
 import { failed, ok, renderAppOverlays, resetApp } from '../../../../../../test-utils';
 import CreatePage from './+page.svelte';
+import { potBalances } from '#lib/components/budget-table/budget-test-data.js';
 
 vi.mock('#lib/api/client.js', () => ({
 	default: { GET: vi.fn(), POST: vi.fn() }
@@ -74,14 +75,12 @@ function template(fiscalYearKey: string, key: string): Budget {
 			{
 				key: 'G0000',
 				pots: [
-					{ key: 'Ueber', name: 'Übertrag', amount: 0, plannedBalance: 0, payableBalance: 0, completedBalance: 0 },
+					{ key: 'Ueber', name: 'Übertrag', amount: 0, ...potBalances(0, 0, 0) },
 					{
 						key: 'HRate',
 						name: 'Haushaltsrate',
 						amount: 700,
-						plannedBalance: 350,
-						payableBalance: 350,
-						completedBalance: 350
+						...potBalances(350, 350, 350)
 					}
 				]
 			}
@@ -94,9 +93,7 @@ function template(fiscalYearKey: string, key: string): Budget {
 						key: 'BUER',
 						name: 'Büro',
 						amount: 200,
-						plannedBalance: -50,
-						payableBalance: 0,
-						completedBalance: 0
+						...potBalances(-50, 0, 0)
 					}
 				]
 			},
@@ -108,9 +105,7 @@ function template(fiscalYearKey: string, key: string): Budget {
 						key: 'SOMM',
 						name: 'Sommerfest',
 						amount: 500,
-						plannedBalance: 0,
-						payableBalance: 0,
-						completedBalance: 0
+						...potBalances(0, 0, 0)
 					}
 				]
 			}

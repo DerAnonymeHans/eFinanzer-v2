@@ -27,14 +27,17 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         FiscalYearKey = "2026",
         CreatorId = "alice",
         ReceiptAt = new DateOnly(2026, 7, 20),
-        Description = "Sommerfest",
+        BookedAt = new DateOnly(2026, 7, 22),
+        Purpose = " Sommerfest ",
+        Comment = "Rechnung folgt",
+        ApprovalComment = "Freigegeben durch Vorstand",
         PaymentType = PaymentType.Cash,
         Type = ReceiptType.Standard,
-        Receiver = new ReceiptReceiverDto { Name = "Getränke Müller", Iban = "DE89 3704 0044 0532 0130 00" },
+        Correspondent = new ReceiptCorrespondentDto { Name = "Getränke Müller", Iban = "DE89 3704 0044 0532 0130 00", Bank = " Sparkasse " },
         BudgetPotKey = _budgetPots.Fsr2026,
         Positions =
         [
-            new CreateReceiptPosition { Description = "Sterni Kasten", Amount = -15m, DepositAmount = 4m, State = ReceiptPositionState.Completed },
+            new CreateReceiptPosition { Description = "Sterni Kasten", Amount = -15m, DepositAmount = 4m, State = ReceiptPositionState.Booked },
             new CreateReceiptPosition { Description = "Pfandrückgabe", Comment = "2 Kästen", Amount = 8m, DepositAmount = -8m, State = ReceiptPositionState.Planned },
         ],
     };
@@ -64,16 +67,20 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal(FixedTimeProvider.DefaultNow, stored.CreatedAt);
         Assert.Equal(FixedTimeProvider.DefaultNow, stored.UpdatedAt);
         Assert.Equal(new DateOnly(2026, 7, 20), stored.ReceiptAt);
-        Assert.Equal("Sommerfest", stored.Description);
+        Assert.Equal(new DateOnly(2026, 7, 22), stored.BookedAt);
+        // Trimmed like the position descriptions
+        Assert.Equal("Sommerfest", stored.Purpose);
+        Assert.Equal("Rechnung folgt", stored.Comment);
+        Assert.Equal("Freigegeben durch Vorstand", stored.ApprovalComment);
         Assert.Equal(PaymentType.Cash, stored.PaymentType);
         Assert.Equal(ReceiptType.Standard, stored.Type);
         Assert.Equal(_budgetPots.Fsr2026, stored.BudgetPotKey);
         // The IBAN is stored without spaces
-        Assert.Equal(new ReceiptReceiver { Name = "Getränke Müller", Iban = "DE89370400440532013000" }, stored.Receiver);
+        Assert.Equal(new ReceiptCorrespondent { Name = "Getränke Müller", Iban = "DE89370400440532013000", Bank = "Sparkasse" }, stored.Correspondent);
 
         var positions = stored.Positions!.OrderBy(x => x.Id).ToList();
         Assert.Equal(2, positions.Count);
-        Assert.Equal(("Sterni Kasten", -15m, 4m, ReceiptPositionState.Completed, (string?)null),
+        Assert.Equal(("Sterni Kasten", -15m, 4m, ReceiptPositionState.Booked, (string?)null),
             (positions[0].Description, positions[0].Amount, positions[0].DepositAmount, positions[0].State, positions[0].Comment));
         Assert.Equal(("Pfandrückgabe", 8m, -8m, ReceiptPositionState.Planned, (string?)"2 Kästen"),
             (positions[1].Description, positions[1].Amount, positions[1].DepositAmount, positions[1].State, positions[1].Comment));
@@ -81,15 +88,15 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
     }
 
     [Fact]
-    public async Task Create_WithoutReceiverAndPositions_StoresReceipt()
+    public async Task Create_WithoutCorrespondentAndPositions_StoresReceipt()
     {
         // Act
-        var result = await MyTask.Create(ValidCommand with { Receiver = null, Positions = [] }, CancellationToken.None);
+        var result = await MyTask.Create(ValidCommand with { Correspondent = null, Positions = [] }, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);
         var stored = await Context.Receipts.Include(x => x.Positions).SingleAsync(TestContext.Current.CancellationToken);
-        Assert.Null(stored.Receiver);
+        Assert.Null(stored.Correspondent);
         Assert.Empty(stored.Positions!);
     }
 
@@ -267,11 +274,16 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
 
     public static TheoryData<string, Func<CreateReceiptCommand, CreateReceiptCommand>> InvalidCommands => new()
     {
-        { "Description", x => x with { Description = new string('a', 501) } },
+        { "Purpose", x => x with { Purpose = new string('a', 301) } },
+        { "Purpose", x => x with { Purpose = " " } },
+        { "Purpose", x => x with { Purpose = null! } },
+        { "Comment", x => x with { Comment = new string('a', 201) } },
+        { "ApprovalComment", x => x with { ApprovalComment = new string('a', 301) } },
         { "PaymentType", x => x with { PaymentType = (PaymentType)42 } },
         { "Type", x => x with { Type = (ReceiptType)42 } },
-        { "Receiver.Name", x => x with { Receiver = new ReceiptReceiverDto { Name = " " } } },
-        { "Receiver.Iban", x => x with { Receiver = new ReceiptReceiverDto { Name = "Müller", Iban = "DE89 3704 0044 0532 0130 01" } } },
+        { "Correspondent.Name", x => x with { Correspondent = new ReceiptCorrespondentDto { Name = " " } } },
+        { "Correspondent.Iban", x => x with { Correspondent = new ReceiptCorrespondentDto { Name = "Müller", Iban = "DE89 3704 0044 0532 0130 01" } } },
+        { "Correspondent.Bank", x => x with { Correspondent = new ReceiptCorrespondentDto { Name = "Müller", Bank = new string('a', 101) } } },
         { "Positions", x => x with { Positions = null! } },
         { "Positions[1].Description", x => x with { Positions = [x.Positions[0], x.Positions[1] with { Description = "" }] } },
         { "Positions[0].Amount", x => x with { Positions = [x.Positions[0] with { Amount = 1.005m }] } },

@@ -9,7 +9,7 @@
 	import type { DateRange } from 'bits-ui';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { amountColor } from '#lib/components/amount-color.js';
-	import { formatPot, formatPotKey } from '#lib/texts/budget-pots.js';
+	import { formatPotKey } from '#lib/texts/budget-pots.js';
 
 	/** The API allows at most 100 */
 	const PAGE_SIZES = [25, 50, 100];
@@ -17,7 +17,8 @@
 	export type ReceiptColumn =
 		| 'number'
 		| 'receiptAt'
-		| 'title'
+		| 'purpose'
+		| 'correspondent'
 		| 'budgetPot'
 		| 'paymentType'
 		| 'amount'
@@ -37,7 +38,8 @@
 	const columnHeaders: Record<ReceiptColumn, string> = {
 		number: 'Nr.',
 		receiptAt: 'Datum',
-		title: 'Titel',
+		purpose: 'Verwendungszweck',
+		correspondent: 'Person',
 		budgetPot: 'Topf',
 		paymentType: 'Art',
 		amount: 'Betrag',
@@ -80,8 +82,8 @@
 		budgetPot: string;
 	}
 
-	/** Values in the URL, readable for users, e.g. "?status=geplant,offen" */
-	const stateParams: Record<ReceiptPositionState, string> = { Planned: 'geplant', Payable: 'offen', Completed: 'erledigt' };
+	/** Values in the URL, readable for users, e.g. "?status=geplant,erwartet" */
+	const stateParams: Record<ReceiptPositionState, string> = { Planned: 'geplant', Payable: 'erwartet', Booked: 'gebucht' };
 	const paymentTypeParams: Record<PaymentType, string> = { Cash: 'kasse', Bank: 'konto' };
 	const FILTER_PARAMS = ['suche', 'von', 'bis', 'status', 'art', 'topf'];
 
@@ -135,7 +137,7 @@
 		set('topf', filters.budgetPot);
 	}
 
-	/** Columns with short values of a known length are narrow, the title gets the remaining space */
+	/** Columns with short values of a known length are narrow, the purpose gets the remaining space */
 	const columnWidths: Partial<Record<ReceiptColumn, string>> = {
 		number: 'w-16',
 		receiptAt: 'w-28',
@@ -149,7 +151,7 @@
 		runningDepositAmount: 'w-36',
 		runningTotalAmount: 'w-36',
 		// Takes all remaining space
-		title: 'w-full min-w-[240px]'
+		purpose: 'w-full min-w-[240px]'
 	};
 
 	interface Query {
@@ -192,7 +194,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import * as Select from '#lib/components/ui/select/index.js';
+	import BudgetPotSelect from '#lib/components/BudgetPotSelect.svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { RangeCalendar } from '#lib/components/ui/range-calendar/index.js';
 	import ColumnFilter from '#lib/components/ColumnFilter.svelte';
@@ -206,6 +208,11 @@
 	import { formatMoney } from '#lib/texts/money.js';
 	import { paymentTypeLabels, positionStateLabels } from '#lib/texts/receipts.js';
 	import { cn } from '#lib/type-utils.js';
+	import { stickyTableHeader } from '#lib/attachments/sticky-table-header.js';
+	import { mobile } from '#lib/reactivity/is-mobile.svelte.js';
+
+	/** Height of the sticky top bar of the AppLayout on mobile (h-14) */
+	const MOBILE_TOP_BAR_HEIGHT = 56;
 
 	interface Props {
 		accountingUnitKey: string;
@@ -252,12 +259,6 @@
 		const term = searchInput.trim();
 		const timeout = setTimeout(() => (search = term), SEARCH_DELAY_MS);
 		return () => clearTimeout(timeout);
-	});
-
-	/** A pot from the URL may be missing in the current budget, then its key is shown */
-	const budgetPotLabel = $derived.by(() => {
-		const pot = budgetPotGroups.flatMap((group) => group.pots).find((pot) => pot.key === budgetPotKey);
-		return formatPot(pot ?? { key: budgetPotKey });
 	});
 
 	const activeFilters = $derived<Record<FilterColumn, boolean>>({
@@ -471,15 +472,15 @@
 		</button>
 	{:else if column === 'receiptAt'}
 		{formatDate(receipt.receiptAt)}
-	{:else if column === 'title'}
+	{:else if column === 'purpose'}
 		<div class="flex items-start gap-2">
 			<ReceiptTypeBadge type={receipt.type} />
-			{#if receipt.description}
-				<span class="line-clamp-2" title={receipt.description}>{receipt.description}</span>
-			{:else if receipt.type === 'Standard'}
-				<span class="text-muted-foreground">–</span>
-			{/if}
+			<span class="line-clamp-2" title={receipt.purpose}>{receipt.purpose}</span>
 		</div>
+	{:else if column === 'correspondent'}
+		{#if receipt.correspondent}
+			<span class="block max-w-32 truncate" title={receipt.correspondent.name}>{receipt.correspondent.name}</span>
+		{/if}
 	{:else if column === 'budgetPot'}
 		<span title={receipt.budgetPot.name ?? undefined}>{formatPotKey(receipt.budgetPot.key)}</span>
 	{:else if column === 'paymentType'}
@@ -542,27 +543,15 @@
 		</div>
 	{:else if column === 'budgetPot'}
 		{#if budgetPotGroups.some((group) => group.pots.length > 0)}
-			<Select.Root type="single" bind:value={budgetPotKey}>
-				<Select.Trigger class="w-full" aria-label="Topf">
-					{#if budgetPotKey}
-						{budgetPotLabel}
-					{:else}
-						<span class="text-muted-foreground">Alle Töpfe</span>
-					{/if}
-				</Select.Trigger>
-				<Select.Content>
-					{#each budgetPotGroups as group (group.id)}
-						{#if group.pots.length > 0}
-							<Select.Group>
-								<Select.GroupHeading>{group.heading}</Select.GroupHeading>
-								{#each group.pots as pot (pot.key)}
-									<Select.Item value={pot.key} label={formatPot(pot)} />
-								{/each}
-							</Select.Group>
-						{/if}
-					{/each}
-				</Select.Content>
-			</Select.Root>
+			<BudgetPotSelect
+				value={budgetPotKey}
+				groups={budgetPotGroups}
+				noneLabel="Alle Töpfe"
+				placeholder="Alle Töpfe"
+				class="w-64"
+				aria-label="Topf"
+				onChange={(key) => (budgetPotKey = key)}
+			/>
 		{:else}
 			<p class="max-w-56 text-sm text-muted-foreground">Der aktuelle Haushaltsplan hat keine Töpfe</p>
 		{/if}
@@ -578,7 +567,7 @@
 		<InputGroup.Input
 			bind:value={searchInput}
 			type="search"
-			placeholder="Titel, Positionen oder Empfänger durchsuchen"
+			placeholder="Nr., Zweck, Positionen oder Person durchsuchen"
 			aria-label="Abrechnungen durchsuchen"
 		/>
 		{#if searchInput}
@@ -604,7 +593,14 @@
 				aria-busy={pageLoader.loading}
 			>
 				<Table.Root>
-					<Table.Header>
+					<!--
+						Stays at the top of the window while scrolling, like the header of the BudgetTable. The line below it is a
+						shadow, the border of a collapsed table does not move with it. A shadow shows that it is stuck
+					-->
+					<Table.Header
+						class="relative z-10 bg-card shadow-[0_1px_0_var(--color-border)] data-stuck:shadow-[0_1px_0_var(--color-border),0_4px_6px_-2px_rgb(0_0_0/0.12)] [&_tr]:border-b-0"
+						{@attach stickyTableHeader(() => (mobile.current ? MOBILE_TOP_BAR_HEIGHT : 0))}
+					>
 						<Table.Row>
 							<Table.Head class="w-10 pl-4">
 								<Checkbox
@@ -679,7 +675,7 @@
 											class={cn(
 												'last:pr-4',
 												rightAligned.includes(column) && 'text-right tabular-nums',
-												column === 'title' && 'whitespace-normal'
+												column === 'purpose' && 'whitespace-normal'
 											)}
 										>
 											{@render cell(receipt, column)}

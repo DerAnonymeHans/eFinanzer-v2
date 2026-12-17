@@ -142,6 +142,51 @@ public class UpdateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
     }
 
     [Fact]
+    public async Task Update_CappedPotsTwice_ReplacesCapping()
+    {
+        // Arrange
+        // NEU caps WEIH first and is removed afterwards, so it is deleted as unused pot once nothing references it
+        var capped = ValidCommand with
+        {
+            ExpenditureGroups =
+            [
+                new BudgetGroupInput
+                {
+                    Key = "G1",
+                    Pots =
+                    [
+                        new BudgetPotInput { Key = "SOMM", CappedByKey = "WEIH" },
+                        new BudgetPotInput { Key = "WEIH", CappedByKey = "NEU", DoReceiptsRequireApproval = true },
+                    ],
+                },
+                new BudgetGroupInput { Key = "G3", Pots = [new BudgetPotInput { Key = "NEU" }] },
+            ],
+        };
+        Assert.True((await MyTask.Update(capped, CancellationToken.None)).IsSuccess);
+
+        // Act
+        var result = await MyTask.Update(capped with
+        {
+            ExpenditureGroups =
+            [
+                new BudgetGroupInput
+                {
+                    Key = "G1",
+                    Pots = [new BudgetPotInput { Key = "SOMM" }, new BudgetPotInput { Key = "WEIH", CappedByKey = "SOMM" }],
+                },
+            ],
+        }, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        var pots = (await LoadBudget()).Groups!.SelectMany(x => x.PotVersions!).ToDictionary(x => x.BudgetPotKey);
+        Assert.Null(pots["SOMM"].CappedByBudgetPotKey);
+        Assert.Equal("SOMM", pots["WEIH"].CappedByBudgetPotKey);
+        Assert.False(pots["WEIH"].DoReceiptsRequireApproval);
+        Assert.False(await Context.BudgetPots.AnyAsync(x => x.Key == "NEU", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Update_RemovedPots_DeletesOnlyUnusedPots()
     {
         // Arrange

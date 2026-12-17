@@ -132,14 +132,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/manage-receipts/get-receipt": {
+    "/api/manage-receipts/list-receipt-correspondents": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["GetReceipt"];
+        get: operations["GetReceiptCorrespondents"];
         put?: never;
         post?: never;
         delete?: never;
@@ -148,14 +148,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/manage-receipts/list-receipt-receivers": {
+    "/api/manage-receipts/get-receipt": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["GetReceiptReceivers"];
+        get: operations["GetReceipt"];
         put?: never;
         post?: never;
         delete?: never;
@@ -710,6 +710,8 @@ export interface components {
             description?: null | string;
             /** Format: double */
             amount?: number | string;
+            doReceiptsRequireApproval?: boolean;
+            cappedByKey?: null | string;
         };
         BudgetProblemDto: {
             type: components["schemas"]["BudgetProblemType"];
@@ -793,10 +795,14 @@ export interface components {
             fiscalYearKey: string;
             /** Format: date */
             receiptAt: string;
-            description?: null | string;
+            /** Format: date */
+            bookedAt?: null | string;
+            purpose: string;
+            comment?: null | string;
+            approvalComment?: null | string;
             paymentType: components["schemas"]["PaymentType"];
             type?: components["schemas"]["ReceiptType"];
-            receiver?: null | components["schemas"]["ReceiptReceiverDto"];
+            correspondent?: null | components["schemas"]["ReceiptCorrespondentDto"];
             budgetPotKey?: null | string;
             positions: components["schemas"]["CreateReceiptPosition"][];
         };
@@ -942,6 +948,7 @@ export interface components {
             setApprovedBy?: null | string;
             /** Format: date-time */
             approvedAt?: null | string;
+            approvalComment?: null | string;
             /** Format: date */
             validFrom?: null | string;
             incomeGroups: components["schemas"]["GroupDto"][];
@@ -984,6 +991,17 @@ export interface components {
             totalBankAmount: components["schemas"]["TotalAmountsByStateDto"];
             totalDepositAmount: components["schemas"]["TotalAmountsByStateDto"];
         };
+        GetReceiptCorrespondentDto: {
+            name: string;
+            iban?: null | string;
+            bank?: null | string;
+            addressline1?: null | string;
+            addressline2?: null | string;
+            /** Format: date */
+            lastReceiptAt: string;
+            /** Format: int32 */
+            receiptsCount: number | string;
+        };
         GetReceiptDto: {
             number: string;
             accountingUnitKey: string;
@@ -995,10 +1013,15 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             creatorId: string;
-            description?: null | string;
+            /** Format: date */
+            bookedAt?: null | string;
+            purpose: string;
+            comment?: null | string;
             paymentType: components["schemas"]["PaymentType"];
             type: components["schemas"]["ReceiptType"];
-            receiver?: null | components["schemas"]["ReceiptReceiverDto"];
+            correspondent?: null | components["schemas"]["ReceiptCorrespondentDto"];
+            approvalComment?: null | string;
+            needsApproval: boolean;
             budgetPot: components["schemas"]["ReceiptBudgetPotDto"];
             positions: components["schemas"]["ReceiptPositionDto"][];
         };
@@ -1013,10 +1036,14 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             creatorId: string;
-            description?: null | string;
+            /** Format: date */
+            bookedAt?: null | string;
+            purpose: string;
+            comment?: null | string;
             paymentType: components["schemas"]["PaymentType"];
             type: components["schemas"]["ReceiptType"];
-            receiver?: null | components["schemas"]["ReceiptReceiverDto"];
+            correspondent?: null | components["schemas"]["ReceiptCorrespondentDto"];
+            approvalComment?: null | string;
             budgetPot: components["schemas"]["ReceiptBudgetPotDto"];
             /** Format: int32 */
             positionsCount: number | string;
@@ -1031,16 +1058,6 @@ export interface components {
             /** Format: double */
             runningDepositAmount: number | string;
             state?: null | components["schemas"]["ReceiptPositionState"];
-        };
-        GetReceiptReceiverDto: {
-            name: string;
-            iban?: null | string;
-            addressline1?: null | string;
-            addressline2?: null | string;
-            /** Format: date */
-            lastReceiptAt: string;
-            /** Format: int32 */
-            receiptsCount: number | string;
         };
         GetRoleChangeRequestDto: {
             /** Format: int32 */
@@ -1221,13 +1238,13 @@ export interface components {
             /** Format: int32 */
             totalCount: number | string;
         };
-        PageOfGetReceiptListDto: {
-            items: components["schemas"]["GetReceiptListDto"][];
+        PageOfGetReceiptCorrespondentDto: {
+            items: components["schemas"]["GetReceiptCorrespondentDto"][];
             /** Format: int32 */
             totalCount: number | string;
         };
-        PageOfGetReceiptReceiverDto: {
-            items: components["schemas"]["GetReceiptReceiverDto"][];
+        PageOfGetReceiptListDto: {
+            items: components["schemas"]["GetReceiptListDto"][];
             /** Format: int32 */
             totalCount: number | string;
         };
@@ -1250,17 +1267,31 @@ export interface components {
             description?: null | string;
             /** Format: double */
             amount: number | string;
+            doReceiptsRequireApproval: boolean;
+            cappedByKey?: null | string;
             /** Format: double */
-            plannedBalance: number | string;
+            plannedBalanceWithoutCapping: number | string;
             /** Format: double */
-            payableBalance: number | string;
+            payableBalanceWithoutCapping: number | string;
             /** Format: double */
-            completedBalance: number | string;
+            bookedBalanceWithoutCapping: number | string;
+            /** Format: double */
+            plannedBalanceWithCapping: number | string;
+            /** Format: double */
+            payableBalanceWithCapping: number | string;
+            /** Format: double */
+            bookedBalanceWithCapping: number | string;
         };
         ReceiptBudgetPotDto: {
             key: string;
-            /** @description Name in the current budget, or else in the latest created budget containing the pot. Null if no budget contains the pot. */
             name?: null | string;
+        };
+        ReceiptCorrespondentDto: {
+            name: string;
+            iban?: null | string;
+            bank?: null | string;
+            addressline1?: null | string;
+            addressline2?: null | string;
         };
         ReceiptNumbersExhaustedError: {
             accountingUnitKey: string;
@@ -1286,13 +1317,7 @@ export interface components {
             updatedAt: string;
         };
         /** @enum {unknown} */
-        ReceiptPositionState: "Planned" | "Payable" | "Completed";
-        ReceiptReceiverDto: {
-            name: string;
-            iban?: null | string;
-            addressline1?: null | string;
-            addressline2?: null | string;
-        };
+        ReceiptPositionState: "Planned" | "Payable" | "Booked";
         /** @enum {unknown} */
         ReceiptType: "Standard" | "BudgetInstallment" | "Carryover";
         /** @enum {unknown} */
@@ -1347,7 +1372,7 @@ export interface components {
             /** Format: double */
             payable: number | string;
             /** Format: double */
-            completed: number | string;
+            booked: number | string;
         };
         UnknownUserError: {
             userName: string;
@@ -1395,10 +1420,14 @@ export interface components {
         UpdateReceiptRequest: {
             /** Format: date */
             receiptAt: string;
-            description?: null | string;
+            /** Format: date */
+            bookedAt?: null | string;
+            purpose: string;
+            comment?: null | string;
+            approvalComment?: null | string;
             paymentType: components["schemas"]["PaymentType"];
             type?: components["schemas"]["ReceiptType"];
-            receiver?: null | components["schemas"]["ReceiptReceiverDto"];
+            correspondent?: null | components["schemas"]["ReceiptCorrespondentDto"];
             budgetPotKey?: null | string;
             positions: components["schemas"]["UpdateReceiptPosition"][];
         };
@@ -1728,6 +1757,49 @@ export interface operations {
             };
         };
     };
+    GetReceiptCorrespondents: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                search?: string;
+                PageSize: number | string;
+                Offset?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOfGetReceiptCorrespondentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidOffsetPaginationError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
     GetReceipt: {
         parameters: {
             query: {
@@ -1761,49 +1833,6 @@ export interface operations {
             };
         };
     };
-    GetReceiptReceivers: {
-        parameters: {
-            query: {
-                accountingUnitKey: string;
-                search?: string;
-                PageSize: number | string;
-                Offset?: number | string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PageOfGetReceiptReceiverDto"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvalidOffsetPaginationError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NotFoundError"];
-                };
-            };
-        };
-    };
     GetReceipts: {
         parameters: {
             query: {
@@ -1820,9 +1849,9 @@ export interface operations {
                 BudgetPotKey?: string;
                 HasDepositAmount?: boolean;
                 CreatorId?: string;
-                Description?: string;
+                Purpose?: string;
                 PositionDescription?: string;
-                Receiver?: string;
+                Correspondent?: string;
                 Search?: string;
                 PageSize: number | string;
                 Offset?: number | string;

@@ -39,7 +39,7 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
                 Pots =
                 [
                     new BudgetPotInput { Key = "SOMM", Name = "Sommerfest", Description = "Getränke", Amount = 500m },
-                    new BudgetPotInput { Key = "WEIH", Name = "Weihnachtsfeier", Amount = 200m },
+                    new BudgetPotInput { Key = "WEIH", Name = "Weihnachtsfeier", Amount = 200m, CappedByKey = "BUERO", DoReceiptsRequireApproval = true },
                 ],
             },
             new BudgetGroupInput { Key = "G2", Name = "Verwaltung", Pots = [new BudgetPotInput { Key = "BUERO", Name = "Büro" }] },
@@ -91,6 +91,12 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         Assert.Equal("Sommerfest", sommerfest.Name);
         Assert.Equal("Getränke", sommerfest.Description);
         Assert.Equal(500m, sommerfest.Amount);
+        Assert.False(sommerfest.DoReceiptsRequireApproval);
+        Assert.Null(sommerfest.CappedByBudgetPotKey);
+
+        var weihnachtsfeier = Assert.Single(expenditureGroups[0].PotVersions!, x => x.BudgetPotKey == "WEIH");
+        Assert.True(weihnachtsfeier.DoReceiptsRequireApproval);
+        Assert.Equal("BUERO", weihnachtsfeier.CappedByBudgetPotKey);
 
         // P26 already existed and is not part of the budget
         Assert.Equal(new Dictionary<string, BudgetPotType>
@@ -294,6 +300,23 @@ public class CreateBudgetTaskTests(DatabaseFixture database) : DatabaseTest(data
         { "ExpenditureGroups[1].Pots[0].Key", ValidCommand with { ExpenditureGroups = [Group("G1", "SOMM"), Group("G2", "SOMM")] } },
         // Also across the sides
         { "ExpenditureGroups[0].Pots[0].Key", ValidCommand with { IncomeGroups = [FixedIncomeGroup(), Group("E2", "SOMM")], ExpenditureGroups = [Group("G1", "SOMM")] } },
+        // Only expenditure pots can be capped
+        { "IncomeGroups[1].Pots[0].CappedByKey", ValidCommand with { IncomeGroups = [FixedIncomeGroup(), Capped("E2", ("SPEND", "SOMM"))], ExpenditureGroups = [Group("G1", "SOMM")] } },
+        { "ExpenditureGroups[0].Pots[0].CappedByKey", ValidCommand with { ExpenditureGroups = [Capped("G1", ("SOMM", CarryOverKey))] } },
+        { "ExpenditureGroups[0].Pots[0].CappedByKey", ValidCommand with { ExpenditureGroups = [Capped("G1", ("SOMM", "UNKNOWN"))] } },
+        { "ExpenditureGroups[0].Pots[0].CappedByKey", ValidCommand with { ExpenditureGroups = [Capped("G1", ("SOMM", "SOMM"))] } },
+        // Capping must not be cyclic, also across groups
+        { "ExpenditureGroups[0].Pots[0].CappedByKey", ValidCommand with { ExpenditureGroups = [Capped("G1", ("A", "B")), Capped("G2", ("B", "A"))] } },
+        { "ExpenditureGroups[0].Pots[1].CappedByKey", ValidCommand with { ExpenditureGroups = [Capped("G1", ("X", "A"), ("A", "B"), ("B", "C"), ("C", "A"))] } },
+    };
+
+    /// <summary>
+    /// Group of pots with the given capping pot each
+    /// </summary>
+    private static BudgetGroupInput Capped(string key, params (string Key, string? CappedByKey)[] pots) => new()
+    {
+        Key = key,
+        Pots = pots.Select(pot => new BudgetPotInput { Key = pot.Key, CappedByKey = pot.CappedByKey }).ToArray(),
     };
 
     [Theory]

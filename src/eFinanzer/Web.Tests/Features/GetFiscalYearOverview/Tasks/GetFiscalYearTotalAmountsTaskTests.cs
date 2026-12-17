@@ -37,7 +37,7 @@ public class GetFiscalYearTotalAmountsTaskTests(DatabaseFixture database) : Data
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
-        var zero = new TotalAmountsByStateDto { Planned = 0m, Payable = 0m, Completed = 0m };
+        var zero = new TotalAmountsByStateDto { Planned = 0m, Payable = 0m, Booked = 0m };
         Assert.Equal(zero, result.Value.TotalCashAmount);
         Assert.Equal(zero, result.Value.TotalBankAmount);
         Assert.Equal(zero, result.Value.TotalDepositAmount);
@@ -53,12 +53,12 @@ public class GetFiscalYearTotalAmountsTaskTests(DatabaseFixture database) : Data
             [
                 Position("Geplant", -100m, ReceiptPositionState.Planned) with { DepositAmount = 1m },
                 Position("Zahlbar", -20m, ReceiptPositionState.Payable) with { DepositAmount = 2m },
-                Position("Erledigt", -3m, ReceiptPositionState.Completed) with { DepositAmount = 4m },
+                Position("Erledigt", -3m, ReceiptPositionState.Booked) with { DepositAmount = 4m },
             ]) with { PaymentType = PaymentType.Bank },
             Receipt("B2B", _budgetPots.Fsr2026, positions:
             [
                 Position("Geplant", -400m, ReceiptPositionState.Planned) with { DepositAmount = 8m },
-                Position("Erledigt", 50m, ReceiptPositionState.Completed) with { DepositAmount = 16m },
+                Position("Erledigt", 50m, ReceiptPositionState.Booked) with { DepositAmount = 16m },
             ]) with { PaymentType = PaymentType.Cash },
             Receipt("C3C", _budgetPots.Fsr2026) with { PaymentType = PaymentType.Cash },
             // Other fiscal years, which must not be counted
@@ -71,8 +71,8 @@ public class GetFiscalYearTotalAmountsTaskTests(DatabaseFixture database) : Data
 
         // Assert
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(new TotalAmountsByStateDto { Planned = -123m, Payable = -23m, Completed = -3m }, result.Value.TotalBankAmount);
-        Assert.Equal(new TotalAmountsByStateDto { Planned = -350m, Payable = 50m, Completed = 50m }, result.Value.TotalCashAmount);
-        Assert.Equal(new TotalAmountsByStateDto { Planned = 31m, Payable = 22m, Completed = 20m }, result.Value.TotalDepositAmount);
+        Assert.Equal(new TotalAmountsByStateDto { Planned = -123m, Payable = -23m, Booked = -3m }, result.Value.TotalBankAmount);
+        Assert.Equal(new TotalAmountsByStateDto { Planned = -350m, Payable = 50m, Booked = 50m }, result.Value.TotalCashAmount);
+        Assert.Equal(new TotalAmountsByStateDto { Planned = 31m, Payable = 22m, Booked = 20m }, result.Value.TotalDepositAmount);
     }
 }

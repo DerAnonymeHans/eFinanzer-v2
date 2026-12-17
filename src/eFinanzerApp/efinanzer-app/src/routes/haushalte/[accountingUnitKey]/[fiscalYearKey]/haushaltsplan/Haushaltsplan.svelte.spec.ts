@@ -8,6 +8,7 @@ import type { Budget, BudgetListItem, UserAccess } from '#lib/api/types.js';
 import { failed, ok, renderAppOverlays, resetApp } from '../../../../../test-utils';
 import OverviewPage from './+page.svelte';
 import BudgetPage from './[budgetKey]/+page.svelte';
+import { potBalances } from '#lib/components/budget-table/budget-test-data.js';
 
 vi.mock('#lib/api/client.js', () => ({
 	default: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() }
@@ -62,18 +63,17 @@ function listItem(key: string, title: string, approved: boolean): BudgetListItem
 function budget(key: string, title: string, approved: boolean): Budget {
 	return {
 		...listItem(key, title, approved),
+		approvalComment: approved ? 'Beschluss StuRa 12/2026' : null,
 		incomeGroups: [
 			{
 				key: 'G0000',
 				pots: [
-					{ key: 'Ueber', name: 'Übertrag', amount: 0, plannedBalance: 0, payableBalance: 0, completedBalance: 0 },
+					{ key: 'Ueber', name: 'Übertrag', amount: 0, ...potBalances(0, 0, 0) },
 					{
 						key: 'HRate',
 						name: 'Haushaltsrate',
 						amount: 700,
-						plannedBalance: 350,
-						payableBalance: 350,
-						completedBalance: 350
+						...potBalances(350, 350, 350)
 					}
 				]
 			}
@@ -86,9 +86,7 @@ function budget(key: string, title: string, approved: boolean): Budget {
 						key: 'SOMM',
 						name: 'Sommerfest',
 						amount: 700,
-						plannedBalance: -160,
-						payableBalance: -60,
-						completedBalance: -20
+						...potBalances(-160, -60, -20)
 					}
 				]
 			}
@@ -171,7 +169,7 @@ test('shows the current budget read only with its balances', async () => {
 });
 
 test('restores the compared budgets and the chosen columns from the URL', async () => {
-	// The reference shows amount and completed balance, N1 is compared with amount and planned balance
+	// The reference shows amount and booked balance, N1 is compared with amount and planned balance
 	const param = btoa('{"c":"ae","p":[["N1","ap"]]}').replace(/=+$/, '');
 	appState.page.url = new URL(`http://localhost/haushalte/fsr-dit/2027/haushaltsplan?vergleich=${param}`);
 	render(OverviewPage, overviewParams);
@@ -181,9 +179,9 @@ test('restores the compared budgets and the chosen columns from the URL', async 
 	const expenditure = page.getByRole('region', { name: 'Ausgaben' });
 	await expect.element(income.getByText('Nachtrag 1', { exact: true }).first()).toBeInTheDocument();
 	await expect.element(expenditure.getByText('Nachtrag 1', { exact: true }).first()).toBeInTheDocument();
-	await expect.element(expenditure.getByText('Ist-Stand Erledigt')).toBeInTheDocument();
+	await expect.element(expenditure.getByText('Ist-Stand Gebucht')).toBeInTheDocument();
 	await expect.element(expenditure.getByText('Ist-Stand Geplant')).toBeInTheDocument();
-	await expect.element(expenditure.getByText('Ist-Stand Offen')).not.toBeInTheDocument();
+	await expect.element(expenditure.getByText('Ist-Stand Erwartet')).not.toBeInTheDocument();
 	await expect.element(expenditure.getByText('Beschreibung')).not.toBeInTheDocument();
 	// Nothing changed, so the URL is left as it is
 	expect(goto).not.toHaveBeenCalled();
@@ -234,6 +232,7 @@ test('shows an approved budget read only', async () => {
 	render(BudgetPage, budgetParams('HP'));
 
 	await expect.element(page.getByText('Beschlossen', { exact: true }).first()).toBeInTheDocument();
+	await expect.element(page.getByText('Beschluss StuRa 12/2026')).toBeInTheDocument();
 	await expect.element(page.getByRole('row').filter({ hasText: 'Sommerfest' })).toBeInTheDocument();
 	await expect.element(page.getByRole('button', { name: 'Als Entwurf speichern' })).not.toBeInTheDocument();
 });

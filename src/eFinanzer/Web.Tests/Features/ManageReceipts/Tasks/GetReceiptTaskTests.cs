@@ -21,15 +21,19 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
         Context.Receipts.AddRange(
             Receipt("A1B", _budgetPots.Fsr2026, positions: [Position("Bier", -15m), Position("Pfand", 4m, ReceiptPositionState.Planned)]) with
             {
-                Description = "Sommerfest",
+                Purpose = "Sommerfest",
+                Comment = "Rechnung folgt",
+                ApprovalComment = "Freigegeben",
+                BookedAt = new DateOnly(2026, 3, 4),
                 Type = ReceiptType.Carryover,
-                Receiver = new ReceiptReceiver { Name = "Müller", Iban = "DE89370400440532013000" },
+                Correspondent = new ReceiptCorrespondent { Name = "Müller", Iban = "DE89370400440532013000", Bank = "Sparkasse" },
             },
-            Receipt("A1B", _budgetPots.Fsr2027, fiscalYearKey: "2027") with { Description = "Anderes Jahr" });
+            Receipt("A1B", _budgetPots.Fsr2027, fiscalYearKey: "2027") with { Purpose = "Anderes Jahr" });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    private Budget BudgetWithPot(string key, string potName, DateOnly validFrom, bool approved, int createdDaysAgo) => new()
+    private Budget BudgetWithPot(string key, string potName, DateOnly validFrom, bool approved, int createdDaysAgo,
+        bool doReceiptsRequireApproval = false) => new()
     {
         Key = key,
         AccountingUnitKey = "fsr",
@@ -50,7 +54,7 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
                     new BudgetPotVersion
                     {
                         BudgetPotKey = _budgetPots.Fsr2026, AccountingUnitKey = "fsr", FiscalYearKey = "2026",
-                        Name = potName, BudgetGroupId = 0,
+                        Name = potName, BudgetGroupId = 0, DoReceiptsRequireApproval = doReceiptsRequireApproval,
                     },
                 ],
             },
@@ -90,6 +94,41 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
     }
 
     [Fact]
+    public async Task Get_PotRequiringApprovalOnlyInNewerDraft_UsesCurrentBudget()
+    {
+        // Arrange
+        Context.Budgets.AddRange(
+            BudgetWithPot("HH26", "Büro", new DateOnly(2026, 1, 1), approved: true, createdDaysAgo: 30,
+                doReceiptsRequireApproval: true),
+            BudgetWithPot("DRAFT", "Büro", new DateOnly(2026, 11, 1), approved: false, createdDaysAgo: 1));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Get("fsr", "2026", "A1B", CancellationToken.None);
+
+        // Assert
+        Assert.True(result.Value.NeedsApproval);
+    }
+
+    [Fact]
+    public async Task Get_PotNotRequiringApprovalInCurrentBudget_DoesNotNeedApproval()
+    {
+        // Arrange
+        Context.Budgets.AddRange(
+            BudgetWithPot("HH26", "Büro", new DateOnly(2026, 1, 1), approved: true, createdDaysAgo: 30),
+            // Only the newer draft requires an approval
+            BudgetWithPot("DRAFT", "Büro", new DateOnly(2026, 11, 1), approved: false, createdDaysAgo: 1,
+                doReceiptsRequireApproval: true));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await MyTask.Get("fsr", "2026", "A1B", CancellationToken.None);
+
+        // Assert
+        Assert.False(result.Value.NeedsApproval);
+    }
+
+    [Fact]
     public async Task Get_ExistingReceipt_ReturnsReceiptWithPositions()
     {
         // Act
@@ -99,13 +138,17 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
         Assert.True(result.IsSuccess);
         var receipt = result.Value;
         Assert.Equal("A1B", receipt.Number);
-        Assert.Equal("Sommerfest", receipt.Description);
+        Assert.Equal("Sommerfest", receipt.Purpose);
+        Assert.Equal("Rechnung folgt", receipt.Comment);
+        Assert.Equal("Freigegeben", receipt.ApprovalComment);
+        Assert.Equal(new DateOnly(2026, 3, 4), receipt.BookedAt);
         Assert.Equal(ReceiptType.Carryover, receipt.Type);
         Assert.Equal("alice", receipt.CreatorId);
         Assert.Equal(_budgetPots.Fsr2026, receipt.BudgetPot.Key);
         // No budget contains the pot
         Assert.Null(receipt.BudgetPot.Name);
-        Assert.Equal(new ReceiptReceiverDto { Name = "Müller", Iban = "DE89370400440532013000" }, receipt.Receiver);
+        Assert.False(receipt.NeedsApproval);
+        Assert.Equal(new ReceiptCorrespondentDto { Name = "Müller", Iban = "DE89370400440532013000", Bank = "Sparkasse" }, receipt.Correspondent);
         Assert.Equal(["Bier", "Pfand"], receipt.Positions.Select(x => x.Description));
         Assert.Equal([-15m, 4m], receipt.Positions.Select(x => x.Amount));
     }
@@ -117,7 +160,9 @@ public class GetReceiptTaskTests(DatabaseFixture database) : DatabaseTest(databa
         var result = await MyTask.Get("fsr", "2027", "a1b", CancellationToken.None);
 
         // Assert
-        Assert.Equal("Anderes Jahr", result.Value?.Description);
+        Assert.Equal("Anderes Jahr", result.Value?.Purpose);
+        // Not booked yet
+        Assert.Null(result.Value?.BookedAt);
     }
 
     [Theory]

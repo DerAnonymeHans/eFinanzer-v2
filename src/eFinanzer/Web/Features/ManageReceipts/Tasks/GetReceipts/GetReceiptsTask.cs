@@ -57,10 +57,13 @@ public class GetReceiptsTask(
                 CreatedAt = x.CreatedAt,
                 UpdatedAt = x.UpdatedAt,
                 CreatorId = x.CreatorId,
-                Description = x.Description,
+                BookedAt = x.BookedAt,
+                Purpose = x.Purpose,
+                Comment = x.Comment,
+                ApprovalComment = x.ApprovalComment,
                 PaymentType = x.PaymentType,
                 Type = x.Type,
-                Receiver = x.Receiver,
+                Correspondent = x.Correspondent,
                 BudgetPotKey = x.BudgetPotKey,
                 PositionsCount = x.Positions!.Count,
                 TotalAmount = x.Positions!.Sum(p => p.Amount),
@@ -68,7 +71,7 @@ public class GetReceiptsTask(
                 // The labels of the database enum are sorted alphabetically, so Min would not give the earliest state
                 State = x.Positions!.Any(p => p.State == ReceiptPositionState.Planned) ? ReceiptPositionState.Planned
                     : x.Positions!.Any(p => p.State == ReceiptPositionState.Payable) ? ReceiptPositionState.Payable
-                    : x.Positions!.Any() ? ReceiptPositionState.Completed
+                    : x.Positions!.Any() ? ReceiptPositionState.Booked
                     : null,
             })
             .OrderByDescending(x => x.ReceiptAt)
@@ -93,10 +96,13 @@ public class GetReceiptsTask(
             CreatedAt = x.CreatedAt,
             UpdatedAt = x.UpdatedAt,
             CreatorId = x.CreatorId,
-            Description = x.Description,
+            BookedAt = x.BookedAt,
+            Purpose = x.Purpose,
+            Comment = x.Comment,
+            ApprovalComment = x.ApprovalComment,
             PaymentType = x.PaymentType,
             Type = x.Type,
-            Receiver = ReceiptReceiverDto.FromEntity(x.Receiver),
+            Correspondent = ReceiptCorrespondentDto.FromEntity(x.Correspondent),
             BudgetPot = new ReceiptBudgetPotDto { Key = x.BudgetPotKey, Name = potNames.GetValueOrDefault(x.BudgetPotKey) },
             PositionsCount = x.PositionsCount,
             TotalAmount = x.TotalAmount,
@@ -121,7 +127,7 @@ public class GetReceiptsTask(
 
         // Holes of an interpolated SqlQuery become parameters, so the names are put into the SQL text here and the
         // values are passed as named parameters.
-        // The state of a receipt is derived like in ApplyFilter: planned before payable before completed, none without
+        // The state of a receipt is derived like in ApplyFilter: planned before payable before booked, none without
         // positions. The WHERE runs before the window function, so only receipts in the states are summed up.
         // Oldest first: the reverse of the order of the list, including the number as last criterion
         const string sql = $"""
@@ -132,7 +138,7 @@ public class GetReceiptsTask(
                            CASE
                                WHEN bool_or(p."{nameof(ReceiptPosition.State)}" = @planned) THEN @planned
                                WHEN bool_or(p."{nameof(ReceiptPosition.State)}" = @payable) THEN @payable
-                               WHEN COUNT(p."{nameof(ReceiptPosition.Id)}") > 0 THEN @completed
+                               WHEN COUNT(p."{nameof(ReceiptPosition.Id)}") > 0 THEN @booked
                            END AS "{nameof(ReceiptListItem.State)}"
                     FROM "{nameof(EFinanzerDbContext.Receipts)}" r
                     LEFT JOIN "{nameof(EFinanzerDbContext.ReceiptPositions)}" p ON p."{nameof(ReceiptPosition.ReceiptId)}" = r."{nameof(Receipt.Id)}"
@@ -152,7 +158,7 @@ public class GetReceiptsTask(
                 new NpgsqlParameter("states", states),
                 new NpgsqlParameter("planned", ReceiptPositionState.Planned),
                 new NpgsqlParameter("payable", ReceiptPositionState.Payable),
-                new NpgsqlParameter("completed", ReceiptPositionState.Completed),
+                new NpgsqlParameter("booked", ReceiptPositionState.Booked),
                 new NpgsqlParameter("accountingUnitKey", accountingUnitKey),
                 new NpgsqlParameter("fiscalYearKey", fiscalYearKey),
                 new NpgsqlParameter("bank", PaymentType.Bank),
@@ -192,18 +198,18 @@ public class GetReceiptsTask(
         if (filter.PositionStates is { Length: > 0 } states)
             receipts = receipts.Where(x => x.Positions!.Any(p => states.Contains(p.State)));
 
-        // Same order as the state in the result: planned before payable before completed
+        // Same order as the state in the result: planned before payable before booked
         if (filter.States is { Length: > 0 } receiptStates)
         {
             var planned = receiptStates.Contains(ReceiptPositionState.Planned);
             var payable = receiptStates.Contains(ReceiptPositionState.Payable);
-            var completed = receiptStates.Contains(ReceiptPositionState.Completed);
+            var booked = receiptStates.Contains(ReceiptPositionState.Booked);
             receipts = receipts.Where(x =>
                 (planned && x.Positions!.Any(p => p.State == ReceiptPositionState.Planned)) ||
                 (payable && !x.Positions!.Any(p => p.State == ReceiptPositionState.Planned) &&
                  x.Positions!.Any(p => p.State == ReceiptPositionState.Payable)) ||
-                (completed && x.Positions!.Any() &&
-                 x.Positions!.All(p => p.State == ReceiptPositionState.Completed)));
+                (booked && x.Positions!.Any() &&
+                 x.Positions!.All(p => p.State == ReceiptPositionState.Booked)));
         }
 
         if (filter.ReceiptAtFrom is { } receiptAtFrom)
@@ -234,10 +240,10 @@ public class GetReceiptsTask(
         if (!string.IsNullOrWhiteSpace(filter.CreatorId))
             receipts = receipts.Where(x => x.CreatorId == filter.CreatorId);
 
-        if (!string.IsNullOrWhiteSpace(filter.Description))
+        if (!string.IsNullOrWhiteSpace(filter.Purpose))
         {
-            var pattern = SearchPattern.Contains(filter.Description);
-            receipts = receipts.Where(x => EF.Functions.ILike(x.Description!, pattern, SearchPattern.EscapeCharacter));
+            var pattern = SearchPattern.Contains(filter.Purpose);
+            receipts = receipts.Where(x => EF.Functions.ILike(x.Purpose, pattern, SearchPattern.EscapeCharacter));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.PositionDescription))
@@ -247,22 +253,23 @@ public class GetReceiptsTask(
         }
 
         // The IBAN is stored without spaces, so they are removed from the term for it
-        if (!string.IsNullOrWhiteSpace(filter.Receiver))
+        if (!string.IsNullOrWhiteSpace(filter.Correspondent))
         {
-            var pattern = SearchPattern.Contains(filter.Receiver);
-            var ibanPattern = SearchPattern.Contains(filter.Receiver.Replace(" ", ""));
-            receipts = receipts.Where(x => EF.Functions.ILike(x.Receiver!.Name, pattern, SearchPattern.EscapeCharacter) ||
-                                           EF.Functions.ILike(x.Receiver!.Iban!, ibanPattern, SearchPattern.EscapeCharacter));
+            var pattern = SearchPattern.Contains(filter.Correspondent);
+            var ibanPattern = SearchPattern.Contains(filter.Correspondent.Replace(" ", ""));
+            receipts = receipts.Where(x => EF.Functions.ILike(x.Correspondent!.Name, pattern, SearchPattern.EscapeCharacter) ||
+                                           EF.Functions.ILike(x.Correspondent!.Iban!, ibanPattern, SearchPattern.EscapeCharacter));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
             var pattern = SearchPattern.Contains(filter.Search);
             var ibanPattern = SearchPattern.Contains(filter.Search.Replace(" ", ""));
-            receipts = receipts.Where(x => EF.Functions.ILike(x.Description!, pattern, SearchPattern.EscapeCharacter) ||
+            receipts = receipts.Where(x => EF.Functions.ILike(x.Number, pattern, SearchPattern.EscapeCharacter) ||
+                                           EF.Functions.ILike(x.Purpose, pattern, SearchPattern.EscapeCharacter) ||
                                            x.Positions!.Any(p => EF.Functions.ILike(p.Description, pattern, SearchPattern.EscapeCharacter)) ||
-                                           EF.Functions.ILike(x.Receiver!.Name, pattern, SearchPattern.EscapeCharacter) ||
-                                           EF.Functions.ILike(x.Receiver!.Iban!, ibanPattern, SearchPattern.EscapeCharacter));
+                                           EF.Functions.ILike(x.Correspondent!.Name, pattern, SearchPattern.EscapeCharacter) ||
+                                           EF.Functions.ILike(x.Correspondent!.Iban!, ibanPattern, SearchPattern.EscapeCharacter));
         }
 
         return receipts;
@@ -277,7 +284,7 @@ public class GetReceiptsTask(
     }
 
     /// <summary>
-    /// The receipt entity with the aggregated positions. The receiver is mapped after loading, because it is stored as JSON.
+    /// The receipt entity with the aggregated positions. The correspondent is mapped after loading, because it is stored as JSON.
     /// </summary>
     private record ReceiptListItem
     {
@@ -288,10 +295,13 @@ public class GetReceiptsTask(
         public required DateTimeOffset CreatedAt { get; init; }
         public required DateTimeOffset UpdatedAt { get; init; }
         public required string CreatorId { get; init; }
-        public string? Description { get; init; }
+        public DateOnly? BookedAt { get; init; }
+        public required string Purpose { get; init; }
+        public string? Comment { get; init; }
+        public string? ApprovalComment { get; init; }
         public required PaymentType PaymentType { get; init; }
         public required ReceiptType Type { get; init; }
-        public ReceiptReceiver? Receiver { get; init; }
+        public ReceiptCorrespondent? Correspondent { get; init; }
         public required string BudgetPotKey { get; init; }
         public required int PositionsCount { get; init; }
         public required decimal TotalAmount { get; init; }

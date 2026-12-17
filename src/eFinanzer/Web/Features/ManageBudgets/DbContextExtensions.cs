@@ -98,11 +98,23 @@ public static class DbContextExtensions
     }
 
     /// <summary>
-    /// Names of the given pots of the fiscal year by key. A pot is named in every budget containing it, so the name
-    /// is taken from the current budget, or else from the latest created budget containing the pot. Pots no budget
-    /// contains are missing.
+    /// Names of the given pots of the fiscal year by key, see <see cref="GetBudgetPotDetails"/>
     /// </summary>
     public static async Task<Dictionary<string, string>> GetBudgetPotNames(this EFinanzerDbContext context,
+        string accountingUnitKey, string fiscalYearKey, IReadOnlyCollection<string> potKeys, DateOnly today,
+        CancellationToken ct)
+        => (await context.GetBudgetPotDetails(accountingUnitKey, fiscalYearKey, potKeys, today, ct))
+            .ToDictionary(x => x.Key, x => x.Value.Name);
+
+    /// <param name="DoReceiptsRequireApproval">See <see cref="BudgetPotVersion.DoReceiptsRequireApproval"/></param>
+    public record BudgetPotDetails(string Name, bool DoReceiptsRequireApproval);
+
+    /// <summary>
+    /// Details of the given pots of the fiscal year by key. A pot can differ in every budget containing it, so they
+    /// are taken from the current budget, or else from the latest created budget containing the pot. Pots no budget
+    /// contains are missing.
+    /// </summary>
+    public static async Task<Dictionary<string, BudgetPotDetails>> GetBudgetPotDetails(this EFinanzerDbContext context,
         string accountingUnitKey, string fiscalYearKey, IReadOnlyCollection<string> potKeys, DateOnly today,
         CancellationToken ct)
     {
@@ -121,6 +133,7 @@ public static class DbContextExtensions
             {
                 x.BudgetPotKey,
                 x.Name,
+                x.DoReceiptsRequireApproval,
                 x.Id,
                 x.BudgetGroup!.BudgetId,
                 BudgetCreatedAt = x.BudgetGroup.Budget!.CreatedAt,
@@ -129,11 +142,14 @@ public static class DbContextExtensions
 
         return versions
             .GroupBy(x => x.BudgetPotKey)
-            .ToDictionary(g => g.Key, g => g
-                .OrderByDescending(x => x.BudgetId == currentBudgetId)
-                .ThenByDescending(x => x.BudgetCreatedAt)
-                .ThenByDescending(x => x.Id)
-                .First()
-                .Name);
+            .ToDictionary(g => g.Key, g =>
+            {
+                var version = g
+                    .OrderByDescending(x => x.BudgetId == currentBudgetId)
+                    .ThenByDescending(x => x.BudgetCreatedAt)
+                    .ThenByDescending(x => x.Id)
+                    .First();
+                return new BudgetPotDetails(version.Name, version.DoReceiptsRequireApproval);
+            });
     }
 }
