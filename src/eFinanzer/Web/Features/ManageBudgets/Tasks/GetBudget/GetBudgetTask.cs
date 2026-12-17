@@ -88,7 +88,7 @@ public class GetBudgetTask(
                             .Where(r => r.Receipt!.AccountingUnitKey == p.AccountingUnitKey &&
                                         r.Receipt.FiscalYearKey == p.FiscalYearKey &&
                                         r.Receipt.BudgetPotKey == p.BudgetPotKey &&
-                                        r.State == ReceiptPositionState.Completed)
+                                        r.State == ReceiptPositionState.Booked)
                             .Sum(r => r.Amount),
                     })
                     .ToArray(),

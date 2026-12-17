@@ -53,12 +53,12 @@ public class GetFiscalYearTotalAmountsTaskTests(DatabaseFixture database) : Data
             [
                 Position("Geplant", -100m, ReceiptPositionState.Planned) with { DepositAmount = 1m },
                 Position("Zahlbar", -20m, ReceiptPositionState.Payable) with { DepositAmount = 2m },
-                Position("Erledigt", -3m, ReceiptPositionState.Completed) with { DepositAmount = 4m },
+                Position("Erledigt", -3m, ReceiptPositionState.Booked) with { DepositAmount = 4m },
             ]) with { PaymentType = PaymentType.Bank },
             Receipt("B2B", _budgetPots.Fsr2026, positions:
             [
                 Position("Geplant", -400m, ReceiptPositionState.Planned) with { DepositAmount = 8m },
-                Position("Erledigt", 50m, ReceiptPositionState.Completed) with { DepositAmount = 16m },
+                Position("Erledigt", 50m, ReceiptPositionState.Booked) with { DepositAmount = 16m },
             ]) with { PaymentType = PaymentType.Cash },
             Receipt("C3C", _budgetPots.Fsr2026) with { PaymentType = PaymentType.Cash },
             // Other fiscal years, which must not be counted

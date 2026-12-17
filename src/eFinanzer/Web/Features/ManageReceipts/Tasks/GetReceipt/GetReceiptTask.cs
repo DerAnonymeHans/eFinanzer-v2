@@ -29,9 +29,9 @@ public class GetReceiptTask(
         if (receipt is null)
             return new NotFoundError(nameof(Receipt), $"{accountingUnitKey}/{fiscalYearKey}/{number}");
 
-        var potNames = await context.GetBudgetPotNames(accountingUnitKey, fiscalYearKey,
+        var pot = (await context.GetBudgetPotDetails(accountingUnitKey, fiscalYearKey,
             [receipt.BudgetPotKey],
-            DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime), ct);
+            DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime), ct)).GetValueOrDefault(receipt.BudgetPotKey);
 
         return new GetReceiptDto
         {
@@ -42,14 +42,19 @@ public class GetReceiptTask(
             CreatedAt = receipt.CreatedAt,
             UpdatedAt = receipt.UpdatedAt,
             CreatorId = receipt.CreatorId,
-            Description = receipt.Description,
+            BookedAt = receipt.BookedAt,
+            Purpose = receipt.Purpose,
+            Comment = receipt.Comment,
             PaymentType = receipt.PaymentType,
             Type = receipt.Type,
-            Receiver = ReceiptReceiverDto.FromEntity(receipt.Receiver),
+            Correspondent = ReceiptCorrespondentDto.FromEntity(receipt.Correspondent),
+            ApprovalComment = receipt.ApprovalComment,
+            // Pots no budget contains have no approval requirement
+            NeedsApproval = pot?.DoReceiptsRequireApproval ?? false,
             BudgetPot = new ReceiptBudgetPotDto
             {
                 Key = receipt.BudgetPotKey,
-                Name = potNames.GetValueOrDefault(receipt.BudgetPotKey),
+                Name = pot?.Name,
             },
             Positions = receipt.Positions!
                 .OrderBy(x => x.CreatedAt)

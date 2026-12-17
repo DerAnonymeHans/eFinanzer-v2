@@ -34,13 +34,13 @@ public class GetFiscalYearTotalAmountsTask(
             {
                 CashPlanned = g.Sum(x => x.Receipt!.PaymentType == PaymentType.Cash ? x.Amount : 0),
                 CashPayable = g.Sum(x => x.Receipt!.PaymentType == PaymentType.Cash && x.State != ReceiptPositionState.Planned ? x.Amount : 0),
-                CashCompleted = g.Sum(x => x.Receipt!.PaymentType == PaymentType.Cash && x.State == ReceiptPositionState.Completed ? x.Amount : 0),
+                CashCompleted = g.Sum(x => x.Receipt!.PaymentType == PaymentType.Cash && x.State == ReceiptPositionState.Booked ? x.Amount : 0),
                 BankPlanned = g.Sum(x => x.Receipt!.PaymentType == PaymentType.Bank ? x.Amount : 0),
                 BankPayable = g.Sum(x => x.Receipt!.PaymentType == PaymentType.Bank && x.State != ReceiptPositionState.Planned ? x.Amount : 0),
-                BankCompleted = g.Sum(x => x.Receipt!.PaymentType == PaymentType.Bank && x.State == ReceiptPositionState.Completed ? x.Amount : 0),
+                BankCompleted = g.Sum(x => x.Receipt!.PaymentType == PaymentType.Bank && x.State == ReceiptPositionState.Booked ? x.Amount : 0),
                 DepositPlanned = g.Sum(x => x.DepositAmount),
                 DepositPayable = g.Sum(x => x.State != ReceiptPositionState.Planned ? x.DepositAmount : 0),
-                DepositCompleted = g.Sum(x => x.State == ReceiptPositionState.Completed ? x.DepositAmount : 0),
+                DepositCompleted = g.Sum(x => x.State == ReceiptPositionState.Booked ? x.DepositAmount : 0),
             })
             .FirstOrDefaultAsync(ct) ?? new Totals();
 

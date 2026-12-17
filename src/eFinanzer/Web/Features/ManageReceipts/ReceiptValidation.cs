@@ -15,10 +15,12 @@ namespace eFinanzer.Features.ManageReceipts;
 /// </summary>
 public static partial class ReceiptValidation
 {
+    public const int PurposeMaxLength = 300;
     public const int DescriptionMaxLength = 300;
     public const int CommentMaxLength = 200;
-    public const int ReceiverNameMaxLength = 100;
-    public const int ReceiverAddresslineMaxLength = 100;
+    public const int ApprovalCommentMaxLength = 300;
+    public const int CorrespondentNameMaxLength = 100;
+    public const int CorrespondentAddresslineMaxLength = 100;
     public const int MaxPositions = 20;
     private const int AmountDecimals = 2;
 
@@ -44,10 +46,26 @@ public static partial class ReceiptValidation
     public static string? NormalizeIban(string? iban)
         => string.IsNullOrWhiteSpace(iban) ? null : iban.Replace(" ", "").ToUpperInvariant();
 
-    public static Result ValidateDescription(string? description)
+    public static Result ValidatePurpose(string? purpose)
     {
-        if (description?.Length > DescriptionMaxLength)
-            return new InvalidInputError("Description", $"Description must not be longer than {DescriptionMaxLength} characters");
+        if (string.IsNullOrWhiteSpace(purpose) || purpose.Trim().Length > PurposeMaxLength)
+            return new InvalidInputError("Purpose", $"Purpose must be between 1 and {PurposeMaxLength} characters long");
+
+        return Result.Ok();
+    }
+
+    public static Result ValidateComment(string? comment)
+    {
+        if (comment?.Length > CommentMaxLength)
+            return new InvalidInputError("Comment", $"Comment must not be longer than {CommentMaxLength} characters");
+
+        return Result.Ok();
+    }
+
+    public static Result ValidateApprovalComment(string? approvalComment)
+    {
+        if (approvalComment?.Length > ApprovalCommentMaxLength)
+            return new InvalidInputError("ApprovalComment", $"ApprovalComment must not be longer than {ApprovalCommentMaxLength} characters");
 
         return Result.Ok();
     }
@@ -106,23 +124,23 @@ public static partial class ReceiptValidation
     public static string ResolveBudgetPotKey(ReceiptType type, string? budgetPotKey)
         => GetFixedBudgetPotKey(type) ?? budgetPotKey!;
 
-    public static Result ValidateReceiver(ReceiptReceiverDto? receiver)
+    public static Result ValidateCorrespondent(ReceiptCorrespondentDto? correspondent)
     {
-        if (receiver is null)
+        if (correspondent is null)
             return Result.Ok();
 
-        if (string.IsNullOrWhiteSpace(receiver.Name) || receiver.Name.Trim().Length > ReceiverNameMaxLength)
-            return new InvalidInputError("Receiver.Name", $"Name must be between 1 and {ReceiverNameMaxLength} characters long");
+        if (string.IsNullOrWhiteSpace(correspondent.Name) || correspondent.Name.Trim().Length > CorrespondentNameMaxLength)
+            return new InvalidInputError("Correspondent.Name", $"Name must be between 1 and {CorrespondentNameMaxLength} characters long");
 
-        if (receiver.Addressline1?.Length > ReceiverAddresslineMaxLength)
-            return new InvalidInputError("Receiver.Addressline1", $"Addressline1 must not be longer than {ReceiverAddresslineMaxLength} characters");
+        if (correspondent.Addressline1?.Length > CorrespondentAddresslineMaxLength)
+            return new InvalidInputError("Correspondent.Addressline1", $"Addressline1 must not be longer than {CorrespondentAddresslineMaxLength} characters");
 
-        if (receiver.Addressline2?.Length > ReceiverAddresslineMaxLength)
-            return new InvalidInputError("Receiver.Addressline2", $"Addressline2 must not be longer than {ReceiverAddresslineMaxLength} characters");
+        if (correspondent.Addressline2?.Length > CorrespondentAddresslineMaxLength)
+            return new InvalidInputError("Correspondent.Addressline2", $"Addressline2 must not be longer than {CorrespondentAddresslineMaxLength} characters");
 
-        var iban = NormalizeIban(receiver.Iban);
+        var iban = NormalizeIban(correspondent.Iban);
         if (iban is not null && !IsValidIban(iban))
-            return new InvalidInputError("Receiver.Iban", $"'{receiver.Iban}' is not a valid IBAN");
+            return new InvalidInputError("Correspondent.Iban", $"'{correspondent.Iban}' is not a valid IBAN");
 
         return Result.Ok();
     }

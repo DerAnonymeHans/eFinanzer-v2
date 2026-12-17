@@ -146,7 +146,7 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
 
         modelBuilder.Entity<Receipt>(entity =>
         {
-            entity.ComplexProperty(r => r.Receiver, receiver => receiver.ToJson());
+            entity.ComplexProperty(r => r.Correspondent, correspondent => correspondent.ToJson());
         });
     }
 }

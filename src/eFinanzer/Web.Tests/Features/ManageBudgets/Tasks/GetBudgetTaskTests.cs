@@ -73,9 +73,9 @@ public class GetBudgetTaskTests(DatabaseFixture database) : DatabaseTest(databas
             [
                 Position("Getränke", -100m, ReceiptPositionState.Planned),
                 Position("Essen", -40m, ReceiptPositionState.Payable),
-                Position("Deko", -15m, ReceiptPositionState.Completed) with { DepositAmount = -50m },
+                Position("Deko", -15m, ReceiptPositionState.Booked) with { DepositAmount = -50m },
             ]),
-            Receipt("A1B", "SOMM", positions: [Position("Musik", -5m, ReceiptPositionState.Completed)]),
+            Receipt("A1B", "SOMM", positions: [Position("Musik", -5m, ReceiptPositionState.Booked)]),
             Receipt("A1D", CarryOverKey, positions: [Position("Übertrag", 150m)]) with { Type = ReceiptType.Carryover },
             // Same pot key in another fiscal year does not count
             Receipt("A1C", "SOMM", "fsr", "2027", Position("Andere", -999m)) with
@@ -133,9 +133,9 @@ public class GetBudgetTaskTests(DatabaseFixture database) : DatabaseTest(databas
             Receipt("A1A", "SOMM", positions:
             [
                 Position("Getränke", -100m, ReceiptPositionState.Planned),
-                Position("Essen", -50m, ReceiptPositionState.Completed),
+                Position("Essen", -50m, ReceiptPositionState.Booked),
             ]),
-            Receipt("A1B", "P26", positions: [Position("Papier", -80m, ReceiptPositionState.Completed)]),
+            Receipt("A1B", "P26", positions: [Position("Papier", -80m, ReceiptPositionState.Booked)]),
             Receipt("A1C", CarryOverKey, positions: [Position("Übertrag", 150m)]) with { Type = ReceiptType.Carryover });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
