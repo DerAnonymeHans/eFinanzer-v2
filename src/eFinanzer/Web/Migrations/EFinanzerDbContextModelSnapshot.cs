@@ -25,7 +25,7 @@ namespace eFinanzer.Migrations
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "budget_pot_type", new[] { "expenditure", "income" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "payment_type", new[] { "bank", "cash" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_position_state", new[] { "completed", "payable", "planned" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_position_state", new[] { "booked", "payable", "planned" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_type", new[] { "budget_installment", "carryover", "standard" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_change_request_resolution", new[] { "approved", "dismissed" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -253,19 +253,25 @@ namespace eFinanzer.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<string>("ApprovalComment")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly?>("BookedAt")
+                        .HasColumnType("date");
+
                     b.Property<string>("BudgetPotKey")
                         .IsRequired()
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");
+
+                    b.Property<string>("Comment")
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatorId")
                         .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Description")
                         .HasColumnType("text");
 
                     b.Property<string>("FiscalYearKey")
@@ -281,6 +287,10 @@ namespace eFinanzer.Migrations
                     b.Property<PaymentType>("PaymentType")
                         .HasColumnType("payment_type");
 
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateOnly>("ReceiptAt")
                         .HasColumnType("date");
 
@@ -290,11 +300,13 @@ namespace eFinanzer.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "Receiver", "eFinanzer.Common.Database.Models.Receipt.Receiver#ReceiptReceiver", b1 =>
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Correspondent", "eFinanzer.Common.Database.Models.Receipt.Correspondent#ReceiptCorrespondent", b1 =>
                         {
                             b1.Property<string>("Addressline1");
 
                             b1.Property<string>("Addressline2");
+
+                            b1.Property<string>("Bank");
 
                             b1.Property<string>("Iban");
 
@@ -302,7 +314,7 @@ namespace eFinanzer.Migrations
                                 .IsRequired();
 
                             b1
-                                .ToJson("Receiver")
+                                .ToJson("Correspondent")
                                 .HasColumnType("jsonb");
                         });
 
