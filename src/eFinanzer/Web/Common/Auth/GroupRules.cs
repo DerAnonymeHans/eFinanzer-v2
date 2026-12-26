@@ -68,6 +68,24 @@ public static class GroupRules
     ];
 
 
+    private static readonly string[] ManageDefaultReceiptTemplatesGroups =
+    [
+        KeycloakGroups.GetAdministrationRoleGroup(AdministrationRole.FinanceAdministrator),
+        KeycloakGroups.GetAdministrationRoleGroup(AdministrationRole.HeadFinanceOfficer),
+    ];
+    /// <summary>
+    /// Default templates apply to all accounting units, so only administrators may change them
+    /// </summary>
+    public static IReadOnlyList<string> GetManageDefaultReceiptTemplatesGroups() => ManageDefaultReceiptTemplatesGroups;
+
+    private static readonly AccountingUnitRole[] ManageReceiptTemplatesAccountingUnitRoles = [AccountingUnitRole.FinanceOfficer];
+    public static IReadOnlyList<string> GetManageReceiptTemplatesGroups(string accountingUnitKey) =>
+    [
+        .. ManageDefaultReceiptTemplatesGroups,
+        .. ManageReceiptTemplatesAccountingUnitRoles.Select(role => KeycloakGroups.GetAccountingUnitRoleGroup(accountingUnitKey, role))
+    ];
+
+
     private static readonly string[] ResolveRoleChangeRequestsGroups =
     [
         KeycloakGroups.GetAdministrationRoleGroup(AdministrationRole.FinanceAdministrator),
