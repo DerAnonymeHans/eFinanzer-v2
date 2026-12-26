@@ -2,6 +2,10 @@
 # Directory of the file storage (FileStorage:BasePath). Created here, so a fresh docker volume mounted on it is owned
 # by the app user, which is not allowed to create it at runtime.
 RUN mkdir -p /data/files && chown $APP_UID /data/files
+# Typst CLI, renders the PDFs. Statically linked, so it runs without further packages. Pinned, because a new version can
+# change how the templates are rendered.
+COPY --from=ghcr.io/typst/typst:0.15.1 /bin/typst /usr/local/bin/typst
+ENV Typst__ExecutablePath=/usr/local/bin/typst
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080

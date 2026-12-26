@@ -32,6 +32,13 @@ public interface IManageAccountingUnitLogoTask
     /// Deletes the logo of the accounting unit. Succeeds if it has none.
     /// </summary>
     Result Delete(string key);
+
+    /// <summary>
+    /// Path of the logo relative to the file storage, e.g. for rendering it into documents, or null if the
+    /// accounting unit has none. Does not check that the unit exists.
+    /// </summary>
+    /// <param name="key">Must be a valid accounting unit key, so it is safe to use in a path</param>
+    Result<string?> FindPath(string key);
 }
 
 /// <summary>
@@ -143,6 +150,25 @@ public class ManageAccountingUnitLogoTask(
         }
 
         return Result.Ok();
+    }
+
+    public Result<string?> FindPath(string key)
+    {
+        foreach (var extension in ContentTypesByExtension.Keys)
+        {
+            var path = GetLogoPath(key, extension);
+            var pathResult = fileStorageTask.GetAbsolutePath(path);
+            if (pathResult.IsError)
+            {
+                logger.LogError("Resolving the logo of accounting unit {AccountingUnitKey} failed: {Error}", key, pathResult.Error);
+                return new LoadAccountingUnitLogoError(key, pathResult.Error);
+            }
+
+            if (File.Exists(pathResult.Value))
+                return path;
+        }
+
+        return Result<string?>.Ok(null);
     }
 
     /// <summary>

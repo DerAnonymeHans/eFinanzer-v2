@@ -1,5 +1,6 @@
 using eFinanzer.Common.Integrations.Keycloak.Clients.UserClient;
 using eFinanzer.Common.Integrations.Keycloak.Constants;
+using eFinanzer.Common.Integrations.Typst;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -12,11 +13,16 @@ namespace eFinanzer.Tests.Infrastructure;
 
 /// <summary>
 /// Runs the app against the test database, with <see cref="TestAuthHandler"/> instead of Keycloak tokens and a
-/// substituted Keycloak admin client. Files are stored in a temporary directory, which is deleted on dispose.
+/// substituted Keycloak admin client and Typst renderer. Files are stored in a temporary directory, which is deleted on dispose.
 /// </summary>
 public class EFinanzerApiFactory(DatabaseFixture database) : WebApplicationFactory<Program>
 {
     public IKeycloakUserClient KeycloakUserClient { get; } = Substitute.For<IKeycloakUserClient>();
+
+    /// <summary>
+    /// Substituted, so tests do not need the Typst CLI
+    /// </summary>
+    public ITypstRenderClient TypstRenderClient { get; } = Substitute.For<ITypstRenderClient>();
 
     public TemporaryDirectory FileStorage { get; } = new();
 
@@ -32,6 +38,9 @@ public class EFinanzerApiFactory(DatabaseFixture database) : WebApplicationFacto
 
             services.RemoveAll<IKeycloakUserClient>();
             services.AddSingleton(KeycloakUserClient);
+
+            services.RemoveAll<ITypstRenderClient>();
+            services.AddSingleton(TypstRenderClient);
         });
     }
 

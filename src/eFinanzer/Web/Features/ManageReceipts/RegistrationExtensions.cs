@@ -3,6 +3,7 @@ using eFinanzer.Features.ManageReceipts.Tasks.DeleteReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptCorrespondents;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -20,6 +21,7 @@ public static class RegistrationExtensions
         services.AddScoped<IGetReceiptCorrespondentsTask, GetReceiptCorrespondentsTask>();
         services.AddScoped<IUpdateReceiptTask, UpdateReceiptTask>();
         services.AddScoped<IDeleteReceiptTask, DeleteReceiptTask>();
+        services.AddScoped<IManageReceiptTemplatesTask, ManageReceiptTemplatesTask>();
 
         return services;
     }

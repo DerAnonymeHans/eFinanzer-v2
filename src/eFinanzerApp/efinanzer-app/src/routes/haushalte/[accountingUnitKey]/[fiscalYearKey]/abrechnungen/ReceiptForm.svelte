@@ -108,6 +108,7 @@
 		type CorrespondentInput
 	} from './CorrespondentFields.svelte';
 	import { isFixedIncomePot } from '#lib/texts/budget-pots.js';
+	import ReceiptDocumentButton from './ReceiptDocumentButton.svelte';
 	import BudgetPotSelect from '#lib/components/BudgetPotSelect.svelte';
 
 	interface Props {
@@ -119,10 +120,9 @@
 		budgetPotGroups: PotGroup[];
 		/** Called after the receipt was saved, with its number */
 		onSaved: (number: string) => void;
-		onCancel: () => void;
 	}
 
-	let { accountingUnitKey, fiscalYearKey, receipt, budgetPotGroups, onSaved, onCancel }: Props = $props();
+	let { accountingUnitKey, fiscalYearKey, receipt, budgetPotGroups, onSaved }: Props = $props();
 
 	// The initial values are taken once, the form is recreated for another receipt
 	const initialReceipt = untrack(() => receipt);
@@ -352,16 +352,16 @@
 		}
 	}
 
-	function send() {
-		const savedRows = filledPositions;
-		const positionBodies = savedRows.map((row) => ({
+	/** The values of the form as they are sent to the API */
+	function toBody() {
+		const positions = filledPositions.map((row) => ({
 			description: row.description.trim(),
 			comment: row.comment ?? null,
 			amount: parseAmount(row.amount) ?? 0,
 			depositAmount: parseAmount(row.depositAmount) ?? 0,
 			state: row.state
 		}));
-		const body = {
+		return {
 			receiptAt,
 			bookedAt: bookedAt || null,
 			purpose: purpose.trim(),
@@ -378,20 +378,28 @@
 						addressline1: emptyToNull(correspondent.addressline1),
 						addressline2: emptyToNull(correspondent.addressline2)
 					}
-				: null
+				: null,
+			positions
 		};
+	}
+
+	const savedBody = untrack(() => JSON.stringify(toBody()));
+	const hasUnsavedChanges = $derived(JSON.stringify(toBody()) !== savedBody);
+
+	function send() {
+		const body = toBody();
 
 		if (initialReceipt) {
 			return apiClient.PUT('/api/manage-receipts/update-receipt', {
 				params: { query: { accountingUnitKey, fiscalYearKey, number: initialReceipt.number } },
 				body: {
 					...body,
-					positions: positionBodies.map((position, index) => ({ ...position, id: savedRows[index].id ?? null }))
+					positions: body.positions.map((position, index) => ({ ...position, id: filledPositions[index].id ?? null }))
 				}
 			});
 		}
 		return apiClient.POST('/api/manage-receipts/create-receipt', {
-			body: { ...body, accountingUnitKey, fiscalYearKey, positions: positionBodies }
+			body: { ...body, accountingUnitKey, fiscalYearKey }
 		});
 	}
 
@@ -769,9 +777,27 @@
 		</section>
 	</div>
 
-	<footer class="flex items-center justify-end gap-2 border-t px-6 py-4">
-		<Button variant="outline" onclick={onCancel}>Abbrechen</Button>
-		<Button type="submit" disabled={saving}>
+	<footer class="flex flex-wrap items-center gap-2 border-t px-6 py-4">
+		<!-- The documents show the saved receipt, so there are none for a new one -->
+		{#if initialReceipt}
+			<ReceiptDocumentButton
+				{accountingUnitKey}
+				{fiscalYearKey}
+				numbers={[initialReceipt.number]}
+				documentType="Receipt"
+				{hasUnsavedChanges}
+			/>
+			{#if initialReceipt.paymentType === 'Cash'}
+				<ReceiptDocumentButton
+					{accountingUnitKey}
+					{fiscalYearKey}
+					numbers={[initialReceipt.number]}
+					documentType="CashPaymentOrder"
+					{hasUnsavedChanges}
+				/>
+			{/if}
+		{/if}
+		<Button type="submit" class="ml-auto" disabled={saving}>
 			{#if saving}<Spinner />{/if}
 			{isEdit ? 'Speichern' : 'Erstellen'}
 		</Button>

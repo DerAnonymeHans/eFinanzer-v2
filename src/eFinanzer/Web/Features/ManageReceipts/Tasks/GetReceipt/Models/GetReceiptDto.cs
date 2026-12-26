@@ -1,3 +1,4 @@
+using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Models;
 using eFinanzer.Features.ManageReceipts.Models;
 
@@ -35,4 +36,36 @@ public record GetReceiptDto
     public required bool NeedsApproval { get; init; }
     public required ReceiptBudgetPotDto BudgetPot { get; init; }
     public required ReceiptPositionDto[] Positions { get; init; }
+
+    /// <param name="receipt">With its positions loaded</param>
+    /// <param name="budgetPotName">See <see cref="ReceiptBudgetPotDto.Name"/></param>
+    /// <param name="needsApproval">See <see cref="NeedsApproval"/></param>
+    public static GetReceiptDto FromEntity(Receipt receipt, string? budgetPotName, bool needsApproval) => new()
+    {
+        Number = receipt.Number,
+        AccountingUnitKey = receipt.AccountingUnitKey,
+        FiscalYearKey = receipt.FiscalYearKey,
+        ReceiptAt = receipt.ReceiptAt,
+        CreatedAt = receipt.CreatedAt,
+        UpdatedAt = receipt.UpdatedAt,
+        CreatorId = receipt.CreatorId,
+        BookedAt = receipt.BookedAt,
+        Purpose = receipt.Purpose,
+        Comment = receipt.Comment,
+        PaymentType = receipt.PaymentType,
+        Type = receipt.Type,
+        Correspondent = ReceiptCorrespondentDto.FromEntity(receipt.Correspondent),
+        ApprovalComment = receipt.ApprovalComment,
+        NeedsApproval = needsApproval,
+        BudgetPot = new ReceiptBudgetPotDto
+        {
+            Key = receipt.BudgetPotKey,
+            Name = budgetPotName,
+        },
+        Positions = receipt.Positions!
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .Select(ReceiptPositionDto.FromEntity)
+            .ToArray(),
+    };
 }

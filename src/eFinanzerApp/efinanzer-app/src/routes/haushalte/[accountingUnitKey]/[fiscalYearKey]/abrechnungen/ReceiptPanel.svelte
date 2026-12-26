@@ -83,7 +83,7 @@
 		</Button>
 
 		{#if !number}
-			<ReceiptForm {accountingUnitKey} {fiscalYearKey} {budgetPotGroups} {onSaved} onCancel={() => (open = false)} />
+			<ReceiptForm {accountingUnitKey} {fiscalYearKey} {budgetPotGroups} {onSaved} />
 		{:else if receiptLoader.error}
 			<h2 id={TITLE_ID} class="px-6 py-4 text-lg font-semibold">Abrechnung {number}</h2>
 			<div class="px-6">
@@ -97,14 +97,7 @@
 			<PageSpinner />
 		{:else}
 			{#key receipt}
-				<ReceiptForm
-					{accountingUnitKey}
-					{fiscalYearKey}
-					{receipt}
-					{budgetPotGroups}
-					{onSaved}
-					onCancel={() => (open = false)}
-				/>
+				<ReceiptForm {accountingUnitKey} {fiscalYearKey} {receipt} {budgetPotGroups} {onSaved} />
 			{/key}
 		{/if}
 	</div>

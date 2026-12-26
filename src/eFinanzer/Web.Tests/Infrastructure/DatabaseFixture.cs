@@ -1,5 +1,6 @@
 using eFinanzer.Common.Database;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
@@ -40,6 +41,17 @@ public class DatabaseFixture : IAsyncLifetime
     /// </summary>
     public EFinanzerDbContext CreateContext()
         => _serviceProvider.CreateScope().ServiceProvider.GetRequiredService<EFinanzerDbContext>();
+
+    /// <summary>
+    /// New context like <see cref="CreateContext()"/> with additional interceptors, e.g. to count the queries
+    /// </summary>
+    public EFinanzerDbContext CreateContext(params IInterceptor[] interceptors)
+    {
+        var options = _serviceProvider.GetRequiredService<DbContextOptions<EFinanzerDbContext>>();
+        return new EFinanzerDbContext(new DbContextOptionsBuilder<EFinanzerDbContext>(options)
+            .AddInterceptors(interceptors)
+            .Options);
+    }
 
     /// <summary>
     /// Deletes all data. Every table except the role change requests depends on the accounting units, so truncating
