@@ -7,7 +7,7 @@
 	import type { OffsetPagination, Page } from '#lib/components/pagination/pagination.js';
 	import { type CalendarDate, parseDate } from '@internationalized/date';
 	import type { DateRange } from 'bits-ui';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { amountColor } from '#lib/components/amount-color.js';
 	import { formatPotKey } from '#lib/texts/budget-pots.js';
 
@@ -200,6 +200,7 @@
 	import ColumnFilter from '#lib/components/ColumnFilter.svelte';
 	import ReceiptStateBadge from '#lib/components/receipts/ReceiptStateBadge.svelte';
 	import ReceiptTypeBadge from '#lib/components/receipts/ReceiptTypeBadge.svelte';
+	import ReceiptDocumentButton from './ReceiptDocumentButton.svelte';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import PageSpinner from '#lib/components/PageSpinner.svelte';
 	import TablePagination from '#lib/components/pagination/TablePagination.svelte';
@@ -338,8 +339,10 @@
 
 	const loadedPage = $derived(pageLoader.value);
 
-	/** Numbers of the selected receipts, kept when changing the page */
-	const selection = new SvelteSet<string>();
+	/** Numbers of the selected receipts with their payment type, kept when changing the page */
+	const selection = new SvelteMap<string, PaymentType>();
+	const selectedNumbers = $derived([...selection.keys()]);
+	const selectedCashNumbers = $derived(selectedNumbers.filter((number) => selection.get(number) === 'Cash'));
 	/** Receipt clicked last, shift-clicking another one selects the receipts between them */
 	let selectionAnchor: string | undefined;
 	/** Whether shift was held on the last click on a checkbox */
@@ -351,6 +354,14 @@
 		untrack(() => {
 			selection.clear();
 			selectionAnchor = undefined;
+		});
+	});
+
+	// The payment type of a selected receipt may have been changed in the panel
+	$effect(() => {
+		const receipts = loadedPage?.items ?? [];
+		untrack(() => {
+			for (const { number } of receipts) if (selection.has(number)) select(number);
 		});
 	});
 
@@ -368,6 +379,12 @@
 	const pageNumbers = $derived(loadedPage?.items.map((receipt) => receipt.number) ?? []);
 	const selectedOnPage = $derived(pageNumbers.filter((number) => selection.has(number)).length);
 
+	/** Selects a receipt of the current page */
+	function select(number: string) {
+		const receipt = loadedPage?.items.find((item) => item.number === number);
+		if (receipt) selection.set(number, receipt.paymentType);
+	}
+
 	function toggleReceipt(number: string, checked: boolean) {
 		const anchorIndex = selectionAnchor ? pageNumbers.indexOf(selectionAnchor) : -1;
 		const index = pageNumbers.indexOf(number);
@@ -376,7 +393,7 @@
 				? pageNumbers.slice(Math.min(anchorIndex, index), Math.max(anchorIndex, index) + 1)
 				: [number];
 		for (const other of range) {
-			if (checked) selection.add(other);
+			if (checked) select(other);
 			else selection.delete(other);
 		}
 		selectionAnchor = number;
@@ -386,7 +403,7 @@
 	function togglePage() {
 		const selectAll = selectedOnPage < pageNumbers.length;
 		for (const number of pageNumbers) {
-			if (selectAll) selection.add(number);
+			if (selectAll) select(number);
 			else selection.delete(number);
 		}
 	}
@@ -405,7 +422,7 @@
 	}
 
 	function confirmDeleteSelection() {
-		const numbers = [...selection];
+		const numbers = selectedNumbers;
 		const single = numbers.length === 1;
 		confirm({
 			title: single ? `Abrechnung ${numbers[0]} löschen?` : `${numbers.length} Abrechnungen löschen?`,
@@ -711,13 +728,30 @@
 		transition:fly={{ y: 16, duration: 150 }}
 	>
 		<div
-			class="pointer-events-auto flex items-center gap-2 rounded-xl border bg-popover py-2 pr-2 pl-4 text-popover-foreground shadow-lg"
+			class="pointer-events-auto flex flex-wrap items-center gap-2 rounded-xl border bg-popover py-2 pr-2 pl-4 text-popover-foreground shadow-lg"
 			role="toolbar"
 			aria-label="Aktionen für die Auswahl"
 		>
 			<span class="mr-2 text-sm font-medium whitespace-nowrap" aria-live="polite">
-				{selection.size === 1 ? '1 Abrechnung ausgewählt' : `${selection.size} Abrechnungen ausgewählt`}
+				{selection.size} ausgewählt
 			</span>
+			<ReceiptDocumentButton
+				{accountingUnitKey}
+				{fiscalYearKey}
+				numbers={selectedNumbers}
+				documentType="Receipt"
+				size="sm"
+			/>
+			<!-- Only downloads the ones of the selected cash receipts, the others have none -->
+			{#if selectedCashNumbers.length > 0}
+				<ReceiptDocumentButton
+					{accountingUnitKey}
+					{fiscalYearKey}
+					numbers={selectedCashNumbers}
+					documentType="CashPaymentOrder"
+					size="sm"
+				/>
+			{/if}
 			<Button variant="destructive" size="sm" onclick={confirmDeleteSelection}>
 				<Trash2Icon />
 				Löschen

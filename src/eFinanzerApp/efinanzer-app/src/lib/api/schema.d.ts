@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage-receipts/delete-receipt-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DeleteReceiptTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage-receipts/list-receipt-correspondents": {
         parameters: {
             query?: never;
@@ -180,6 +196,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage-receipts/get-receipt-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReceiptTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/list-receipt-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListReceiptTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/render-receipt-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RenderReceiptDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage-receipts/update-receipt": {
         parameters: {
             query?: never;
@@ -189,6 +253,22 @@ export interface paths {
         };
         get?: never;
         put: operations["UpdateReceipt"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/upsert-receipt-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpsertReceiptTemplate"];
         post?: never;
         delete?: never;
         options?: never;
@@ -713,6 +793,8 @@ export interface components {
             doReceiptsRequireApproval?: boolean;
             cappedByKey?: null | string;
         };
+        /** @enum {unknown} */
+        BudgetPotType: "Income" | "Expenditure" | null;
         BudgetProblemDto: {
             type: components["schemas"]["BudgetProblemType"];
             message: string;
@@ -835,6 +917,13 @@ export interface components {
             parentError: null | components["schemas"]["Error"];
             /** @enum {string} */
             type: "DeleteAccountingUnitLogoError";
+        };
+        DeleteReceiptTemplateError: {
+            path: string;
+            message?: string;
+            parentError: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "DeleteReceiptTemplateError";
         };
         Error: {
             message?: string;
@@ -1085,7 +1174,7 @@ export interface components {
             pots: components["schemas"]["PotDto"][];
         };
         /** Format: binary */
-        IFormFile: null | string;
+        IFormFile: string;
         InvalidFilePathError: {
             path: string;
             message?: string;
@@ -1216,6 +1305,13 @@ export interface components {
             /** @enum {string} */
             type: "LoadCurrentUserRolesError";
         };
+        LoadReceiptTemplateError: {
+            path: string;
+            message?: string;
+            parentError: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "LoadReceiptTemplateError";
+        };
         NotFoundError: {
             entity: string;
             key: string;
@@ -1293,6 +1389,8 @@ export interface components {
             addressline1?: null | string;
             addressline2?: null | string;
         };
+        /** @enum {unknown} */
+        ReceiptDocumentType: "Receipt" | "CashPaymentOrder";
         ReceiptNumbersExhaustedError: {
             accountingUnitKey: string;
             fiscalYearKey: string;
@@ -1318,6 +1416,16 @@ export interface components {
         };
         /** @enum {unknown} */
         ReceiptPositionState: "Planned" | "Payable" | "Booked";
+        ReceiptTemplateDto: {
+            accountingUnitKey: null | string;
+            documentType: components["schemas"]["ReceiptDocumentType"];
+            budgetPotType: null | components["schemas"]["BudgetPotType"];
+            fileName: string;
+            /** Format: int64 */
+            sizeInBytes: number | string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         /** @enum {unknown} */
         ReceiptType: "Standard" | "BudgetInstallment" | "Carryover";
         /** @enum {unknown} */
@@ -1364,6 +1472,13 @@ export interface components {
             /** @enum {string} */
             type: "SaveAccountingUnitLogoError";
         };
+        SaveReceiptTemplateError: {
+            path: string;
+            message?: string;
+            parentError: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "SaveReceiptTemplateError";
+        };
         /** Format: binary */
         Stream: string;
         TotalAmountsByStateDto: {
@@ -1373,6 +1488,34 @@ export interface components {
             payable: number | string;
             /** Format: double */
             booked: number | string;
+        };
+        TypstCompilationError: {
+            mainFile: string;
+            diagnostics: string;
+            message?: string;
+            parentError?: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "TypstCompilationError";
+        };
+        TypstTimeoutError: {
+            mainFile: string;
+            timeout: string;
+            message?: string;
+            parentError?: {
+                message?: string;
+                parentError?: {
+                    message?: string;
+                    parentError?: {
+                        message?: string;
+                        parentError?: unknown;
+                        type: string;
+                    };
+                    type: string;
+                };
+                type: string;
+            };
+            /** @enum {string} */
+            type: "TypstTimeoutError";
         };
         UnknownUserError: {
             userName: string;
@@ -1757,6 +1900,55 @@ export interface operations {
             };
         };
     };
+    DeleteReceiptTemplate: {
+        parameters: {
+            query: {
+                accountingUnitKey?: string;
+                documentType: components["schemas"]["ReceiptDocumentType"];
+                budgetPotType?: components["schemas"]["BudgetPotType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeleteReceiptTemplateError"];
+                };
+            };
+        };
+    };
     GetReceiptCorrespondents: {
         parameters: {
             query: {
@@ -1891,6 +2083,158 @@ export interface operations {
             };
         };
     };
+    GetReceiptTemplate: {
+        parameters: {
+            query: {
+                accountingUnitKey?: string;
+                documentType: components["schemas"]["ReceiptDocumentType"];
+                budgetPotType?: components["schemas"]["BudgetPotType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": components["schemas"]["Stream"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadReceiptTemplateError"];
+                };
+            };
+        };
+    };
+    ListReceiptTemplates: {
+        parameters: {
+            query?: {
+                accountingUnitKey?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptTemplateDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadReceiptTemplateError"];
+                };
+            };
+        };
+    };
+    RenderReceiptDocument: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                number: string;
+                documentType: components["schemas"]["ReceiptDocumentType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TypstCompilationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     UpdateReceipt: {
         parameters: {
             query: {
@@ -1931,6 +2275,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
+    UpsertReceiptTemplate: {
+        parameters: {
+            query: {
+                accountingUnitKey?: string;
+                documentType: components["schemas"]["ReceiptDocumentType"];
+                budgetPotType?: components["schemas"]["BudgetPotType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    template?: components["schemas"]["IFormFile"];
+                };
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveReceiptTemplateError"];
                 };
             };
         };
