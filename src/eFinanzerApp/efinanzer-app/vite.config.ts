@@ -63,6 +63,7 @@ export default defineConfig(({ mode }) => {
 							...findLucideIcons('src'),
 							'bits-ui',
 							'cn',
+							'fflate',
 							'openapi-fetch',
 							'svelte-sonner',
 							'tailwind-variants'

@@ -58,9 +58,9 @@ public record GetReceiptsFilter
     public string? CreatorId { get; init; }
 
     /// <summary>
-    /// Searches the description of the receipt
+    /// Searches the purpose of the receipt
     /// </summary>
-    public string? Description { get; init; }
+    public string? Purpose { get; init; }
 
     /// <summary>
     /// Searches the descriptions of the positions
@@ -68,12 +68,12 @@ public record GetReceiptsFilter
     public string? PositionDescription { get; init; }
 
     /// <summary>
-    /// Searches the name and IBAN of the receiver
+    /// Searches the name and IBAN of the correspondent
     /// </summary>
-    public string? Receiver { get; init; }
+    public string? Correspondent { get; init; }
 
     /// <summary>
-    /// Searches the description, the position descriptions and the receiver at once
+    /// Searches the receipt number, the purpose, the position descriptions and the correspondent at once
     /// </summary>
     public string? Search { get; init; }
 }

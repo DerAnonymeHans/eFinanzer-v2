@@ -3,24 +3,24 @@
 
 	/**
 	 * The cards a tab shows: the money of the bank account and the cash together or the deposit, split into the states,
-	 * or the completed money of both, of one of them or of the deposit
+	 * or the booked money of both, of one of them or of the deposit
 	 */
 	export type TotalAmountCard =
 		| 'moneyByState'
 		| 'depositByState'
-		| 'completedMoney'
-		| 'completedCash'
-		| 'completedBank'
-		| 'completedDeposit';
+		| 'bookedMoney'
+		| 'bookedCash'
+		| 'bookedBank'
+		| 'bookedDeposit';
 
 	type ByStateCard = Extract<TotalAmountCard, `${string}ByState`>;
-	type CompletedCard = Exclude<TotalAmountCard, ByStateCard>;
+	type BookedCard = Exclude<TotalAmountCard, ByStateCard>;
 
 	const isByStateCard = (card: TotalAmountCard): card is ByStateCard => card.endsWith('ByState');
 
 	function sumByState(...totals: TotalAmountsByState[]): Record<ReceiptPositionState, number> {
 		const sum = (key: keyof TotalAmountsByState) => totals.reduce((total, next) => total + Number(next[key]), 0);
-		return { Planned: sum('planned'), Payable: sum('payable'), Completed: sum('completed') };
+		return { Planned: sum('planned'), Payable: sum('payable'), Booked: sum('booked') };
 	}
 
 	const byStateCards: Record<
@@ -34,27 +34,27 @@
 		depositByState: { title: 'Pfandbestand', amounts: (totals) => sumByState(totals.totalDepositAmount) }
 	};
 
-	const completedCards: Record<CompletedCard, { title: string; amount: (totals: FiscalYearTotalAmounts) => number }> = {
-		completedMoney: {
+	const bookedCards: Record<BookedCard, { title: string; amount: (totals: FiscalYearTotalAmounts) => number }> = {
+		bookedMoney: {
 			title: 'Gesamtstand (Konto + Kasse)',
-			amount: (totals) => Number(totals.totalCashAmount.completed) + Number(totals.totalBankAmount.completed)
+			amount: (totals) => Number(totals.totalCashAmount.booked) + Number(totals.totalBankAmount.booked)
 		},
-		completedBank: { title: 'Kontostand', amount: (totals) => Number(totals.totalBankAmount.completed) },
-		completedCash: { title: 'Kassenstand', amount: (totals) => Number(totals.totalCashAmount.completed) },
-		completedDeposit: { title: 'Pfandbestand', amount: (totals) => Number(totals.totalDepositAmount.completed) }
+		bookedBank: { title: 'Kontostand', amount: (totals) => Number(totals.totalBankAmount.booked) },
+		bookedCash: { title: 'Kassenstand', amount: (totals) => Number(totals.totalCashAmount.booked) },
+		bookedDeposit: { title: 'Pfandbestand', amount: (totals) => Number(totals.totalDepositAmount.booked) }
 	};
 
 	/**
 	 * Each state includes the positions of the later states, so planned is the sum of all positions. The boxes are
 	 * nested in this order to show that.
 	 */
-	const nestedStates: ReceiptPositionState[] = ['Planned', 'Payable', 'Completed'];
+	const nestedStates: ReceiptPositionState[] = ['Planned', 'Payable', 'Booked'];
 
 	/** Tinted like the badges of the states */
 	const stateBoxClasses: Record<ReceiptPositionState, string> = {
 		Planned: 'border-blue-200 bg-blue-50 dark:border-blue-500/30 dark:bg-blue-500/10',
 		Payable: 'border-yellow-200 bg-yellow-50 dark:border-yellow-500/30 dark:bg-yellow-500/10',
-		Completed: 'border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10'
+		Booked: 'border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10'
 	};
 
 	/** Like the balances in the table, only negative amounts are colored */
@@ -82,7 +82,7 @@
 	let { cards, totals, error, onRetry }: Props = $props();
 
 	const shownByStateCards = $derived(cards.filter(isByStateCard));
-	const shownCompletedCards = $derived(cards.filter((card): card is CompletedCard => !isByStateCard(card)));
+	const shownBookedCards = $derived(cards.filter((card): card is BookedCard => !isByStateCard(card)));
 </script>
 
 {#snippet amountText(amount: number | undefined)}
@@ -142,10 +142,10 @@
 		</div>
 	{/if}
 
-	{#if shownCompletedCards.length > 0}
+	{#if shownBookedCards.length > 0}
 		<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-			{#each shownCompletedCards as card (card)}
-				{@const { title, amount } = completedCards[card]}
+			{#each shownBookedCards as card (card)}
+				{@const { title, amount } = bookedCards[card]}
 				<Card.Root size="sm">
 					<Card.Header>
 						<Card.Description>{title}</Card.Description>

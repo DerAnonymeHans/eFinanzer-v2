@@ -9,6 +9,9 @@ namespace eFinanzer.Features.ManageBudgets;
 /// </summary>
 public static class BudgetMapper
 {
+    /// <summary>
+    /// Expects groups validated by <see cref="BudgetValidation.ValidateGroups"/>
+    /// </summary>
     public static List<BudgetGroup> ToEntities(BudgetGroupInput[] incomeGroups, BudgetGroupInput[] expenditureGroups,
         string accountingUnitKey, string fiscalYearKey)
         =>
@@ -37,6 +40,8 @@ public static class BudgetMapper
                         Name = pot.Name ?? "",
                         Description = pot.Description,
                         Amount = pot.Amount,
+                        DoReceiptsRequireApproval = pot.DoReceiptsRequireApproval,
+                        CappedByBudgetPotKey = pot.CappedByKey,
                         // Set by EF from the group it is added with
                         BudgetGroupId = 0,
                     })

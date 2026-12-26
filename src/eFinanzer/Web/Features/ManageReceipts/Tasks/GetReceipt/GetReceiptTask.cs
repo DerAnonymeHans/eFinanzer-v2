@@ -2,7 +2,6 @@ using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageBudgets;
-using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipt.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,33 +28,11 @@ public class GetReceiptTask(
         if (receipt is null)
             return new NotFoundError(nameof(Receipt), $"{accountingUnitKey}/{fiscalYearKey}/{number}");
 
-        var potNames = await context.GetBudgetPotNames(accountingUnitKey, fiscalYearKey,
+        var pot = (await context.GetBudgetPotDetails(accountingUnitKey, fiscalYearKey,
             [receipt.BudgetPotKey],
-            DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime), ct);
+            DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime), ct)).GetValueOrDefault(receipt.BudgetPotKey);
 
-        return new GetReceiptDto
-        {
-            Number = receipt.Number,
-            AccountingUnitKey = receipt.AccountingUnitKey,
-            FiscalYearKey = receipt.FiscalYearKey,
-            ReceiptAt = receipt.ReceiptAt,
-            CreatedAt = receipt.CreatedAt,
-            UpdatedAt = receipt.UpdatedAt,
-            CreatorId = receipt.CreatorId,
-            Description = receipt.Description,
-            PaymentType = receipt.PaymentType,
-            Type = receipt.Type,
-            Receiver = ReceiptReceiverDto.FromEntity(receipt.Receiver),
-            BudgetPot = new ReceiptBudgetPotDto
-            {
-                Key = receipt.BudgetPotKey,
-                Name = potNames.GetValueOrDefault(receipt.BudgetPotKey),
-            },
-            Positions = receipt.Positions!
-                .OrderBy(x => x.CreatedAt)
-                .ThenBy(x => x.Id)
-                .Select(ReceiptPositionDto.FromEntity)
-                .ToArray(),
-        };
+        // Pots no budget contains have no approval requirement
+        return GetReceiptDto.FromEntity(receipt, pot?.Name, pot?.DoReceiptsRequireApproval ?? false);
     }
 }

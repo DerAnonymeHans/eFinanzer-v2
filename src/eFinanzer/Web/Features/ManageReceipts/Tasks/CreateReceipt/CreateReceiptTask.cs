@@ -33,11 +33,13 @@ public class CreateReceiptTask(
     {
         Result[] validations =
         [
-            ReceiptValidation.ValidateDescription(command.Description),
+            ReceiptValidation.ValidatePurpose(command.Purpose),
+            ReceiptValidation.ValidateComment(command.Comment),
+            ReceiptValidation.ValidateApprovalComment(command.ApprovalComment),
             ReceiptValidation.ValidatePaymentType(command.PaymentType),
             ReceiptValidation.ValidateType(command.Type),
             ReceiptValidation.ValidateBudgetPot(command.Type, command.BudgetPotKey),
-            ReceiptValidation.ValidateReceiver(command.Receiver),
+            ReceiptValidation.ValidateCorrespondent(command.Correspondent),
             ReceiptValidation.ValidatePositionCount(command.Positions?.Length),
             .. command.Positions?.Select((x, i) => ReceiptValidation.ValidatePosition(i, x.Description, x.Comment,
                 x.Amount, x.DepositAmount, x.State)) ?? [],
@@ -120,10 +122,13 @@ public class CreateReceiptTask(
             CreatedAt = now,
             UpdatedAt = now,
             ReceiptAt = command.ReceiptAt,
-            Description = command.Description,
+            BookedAt = command.BookedAt,
+            Purpose = command.Purpose.Trim(),
+            Comment = command.Comment,
+            ApprovalComment = command.ApprovalComment,
             PaymentType = command.PaymentType,
             Type = command.Type,
-            Receiver = command.Receiver?.ToEntity(),
+            Correspondent = command.Correspondent?.ToEntity(),
             BudgetPotKey = budgetPotKey,
             Positions = command.Positions
                 .Select(x => new ReceiptPosition

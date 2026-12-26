@@ -4,10 +4,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace eFinanzer.Common.Database.Models;
 
-public record ReceiptReceiver
+/// <summary>
+/// Other party of a receipt: the receiver of the money for negative receipts (expenditure), the sender for positive
+/// ones (income)
+/// </summary>
+public record ReceiptCorrespondent
 {
     public required string Name { get; set; }
     public string? Iban { get; set; }
+    public string? Bank { get; set; }
     public string? Addressline1 { get; set; }
     public string? Addressline2 { get; set; }
 }
@@ -24,19 +29,24 @@ public record Receipt
     public required string Number { get; init; }
 
     public DateOnly ReceiptAt { get; set; }
+    public DateOnly? BookedAt { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
 
     public required string CreatorId { get; init; }
 
-    public string? Description { get; set; }
+    public required string Purpose { get; set; }
+    
+    public string? Comment { get; set; }
     
     public PaymentType PaymentType { get; set; }
 
     public ReceiptType Type { get; set; } = ReceiptType.Standard;
 
-    public ReceiptReceiver? Receiver { get; set; }
+    public ReceiptCorrespondent? Correspondent { get; set; }
+    
+    public string? ApprovalComment { get; set; }
     
     [MaxLength(5)]
     public required string BudgetPotKey { get; set; }

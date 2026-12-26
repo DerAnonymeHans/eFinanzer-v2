@@ -24,7 +24,9 @@ function pot(key: string, amount: string, name = ''): BudgetPotRow {
 		fixed: false,
 		name,
 		description: null,
-		amount
+		amount,
+		doReceiptsRequireApproval: false,
+		cappedByKey: null
 	};
 }
 
@@ -164,11 +166,11 @@ test('rejectedSide names the side the API rejected as a whole', () => {
 });
 
 test('toGroupInputs leaves out an empty default group', () => {
-	expect(toGroupInputs([group('G0000', [])])).toEqual([]);
+	expect(toGroupInputs([group('G0000', [])], 'expenditure')).toEqual([]);
 });
 
 test('toGroupInputs sends trimmed keys, amounts as numbers and empty names as null', () => {
-	expect(toGroupInputs([group('G0001', [pot(' SOMM ', '500,10')])])).toEqual([
+	expect(toGroupInputs([group('G0001', [pot(' SOMM ', '500,10')])], 'expenditure')).toEqual([
 		{
 			key: 'G0001',
 			name: 'Veranstaltungen',
@@ -178,7 +180,9 @@ test('toGroupInputs sends trimmed keys, amounts as numbers and empty names as nu
 					key: 'SOMM',
 					name: null,
 					description: null,
-					amount: 500.1
+					amount: 500.1,
+					doReceiptsRequireApproval: false,
+					cappedByKey: null
 				}
 			]
 		}
@@ -186,5 +190,53 @@ test('toGroupInputs sends trimmed keys, amounts as numbers and empty names as nu
 });
 
 test('toGroupInputs sends the fixed income pots of a new budget', () => {
-	expect(toGroupInputs(createIncomeGroupRows())[0].pots.map((sent) => sent.key)).toEqual(['Ueber', 'HRate']);
+	expect(toGroupInputs(createIncomeGroupRows(), 'income')[0].pots.map((sent) => sent.key)).toEqual(['Ueber', 'HRate']);
+});
+
+describe('validateBudgetForm checks the capping of the expenditure pots', () => {
+	const capped = (key: string, cappedByKey: string | null) => ({ ...pot(key, '1'), cappedByKey });
+	const cappingErrors = (pots: BudgetPotRow[]) => {
+		const { table } = validateBudgetForm(form({ expenditureGroups: [group('G0000', pots)] }), { isCreate: true });
+		return pots.map((p) => table.pots[p.rowKey]?.cappedBy);
+	};
+
+	test('accepts a chain of capping pots', () => {
+		expect(cappingErrors([capped('A', 'B'), capped('B', 'C'), capped('C', null)])).toEqual([
+			undefined,
+			undefined,
+			undefined
+		]);
+	});
+
+	test('rejects a pot capping itself and an unknown pot', () => {
+		expect(cappingErrors([capped('A', 'A'), capped('B', 'X')])).toEqual([
+			'Ein Topf kann sich nicht selbst decken',
+			'Diesen Ausgabentopf gibt es nicht im Plan'
+		]);
+	});
+
+	test('marks the pots of a cycle, but not the pots leading into it', () => {
+		expect(cappingErrors([capped('A', 'B'), capped('B', 'C'), capped('C', 'B')])).toEqual([
+			undefined,
+			'Die Deckelung ist zirkulär',
+			'Die Deckelung ist zirkulär'
+		]);
+	});
+
+	test('toServerErrors shows an error of the capping at the pot', () => {
+		const pots = [capped('A', 'B'), capped('B', 'A')];
+		const budget = form({ expenditureGroups: [group('G0000', pots)] });
+		expect(toServerErrors('ExpenditureGroups[0].Pots[1].CappedByKey', budget)?.table.pots[pots[1].rowKey]).toEqual({
+			cappedBy: 'Ungültige Eingabe'
+		});
+	});
+
+	test('toGroupInputs sends the capping only for expenditure pots', () => {
+		const groups = [group('G0000', [{ ...capped('A', 'B'), doReceiptsRequireApproval: true }])];
+		expect(toGroupInputs(groups, 'expenditure')[0].pots[0]).toMatchObject({
+			cappedByKey: 'B',
+			doReceiptsRequireApproval: true
+		});
+		expect(toGroupInputs(groups, 'income')[0].pots[0].cappedByKey).toBeNull();
+	});
 });

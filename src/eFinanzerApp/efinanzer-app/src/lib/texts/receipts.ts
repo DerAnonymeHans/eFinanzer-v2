@@ -14,6 +14,6 @@ export const receiptTypeLabels: Record<ReceiptType, string> = {
 
 export const positionStateLabels: Record<ReceiptPositionState, string> = {
 	Planned: 'Geplant',
-	Payable: 'Offen',
-	Completed: 'Erledigt'
+	Payable: 'Erwartet',
+	Booked: 'Gebucht'
 };

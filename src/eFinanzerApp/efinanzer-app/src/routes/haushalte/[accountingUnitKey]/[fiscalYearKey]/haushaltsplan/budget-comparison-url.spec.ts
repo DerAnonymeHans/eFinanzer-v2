@@ -29,7 +29,7 @@ describe('encodeComparisonState', () => {
 	test('stores columns as one character each and the Haushaltsjahr only if it differs', () => {
 		const value = encodeComparisonState(
 			{
-				referenceColumns: ['amount', 'completedBalance'],
+				referenceColumns: ['amount', 'bookedBalance'],
 				plans: [
 					{ fiscalYearKey: '2027', key: 'N1', columns: ['amount', 'plannedBalance'] },
 					{ fiscalYearKey: '2026', key: 'HP', columns: DEFAULT_COMPARISON_COLUMNS }
@@ -54,7 +54,7 @@ describe('decodeComparisonState', () => {
 		const state: ComparisonUrlState = {
 			referenceColumns: ['description', 'amount', 'payableBalance'],
 			plans: [
-				{ fiscalYearKey: '2027', key: 'N1', columns: ['amount', 'difference', 'completedBalance'] },
+				{ fiscalYearKey: '2027', key: 'N1', columns: ['amount', 'difference', 'bookedBalance'] },
 				{ fiscalYearKey: '2026', key: 'HP', columns: DEFAULT_COMPARISON_COLUMNS },
 				{ fiscalYearKey: '2027', key: 'N2', columns: DEFAULT_COMPARISON_COLUMNS }
 			]

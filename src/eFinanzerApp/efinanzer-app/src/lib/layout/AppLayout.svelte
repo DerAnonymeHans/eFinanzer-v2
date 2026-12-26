@@ -14,16 +14,13 @@
 	let { children }: { children: Snippet } = $props();
 
 	let drawerOpen = $state(false);
-	let selectedPageKey = $state('uebersicht');
 	let accountingUnitKey = $state<string>();
 	let fiscalYearKey = $state<string>();
 
-	// Menu entries with a route are selected on their page and its subpages, the others only outside of the routed pages
+	// Menu entries are selected on their page and its subpages, none on other pages like the start page
 	const routedNavItem = $derived(
 		navItems.find((item) => item.route && (page.route.id === item.route || page.route.id?.startsWith(`${item.route}/`)))
 	);
-	const onRoutedPage = $derived(page.url.pathname !== '/');
-	const shownPageKey = $derived(routedNavItem?.key ?? (onRoutedPage ? undefined : selectedPageKey));
 	const administrationSelected = $derived(page.url.pathname.startsWith('/administration'));
 	// The fiscal year page belongs to one Haushalt, which is then also the one selected in the navigation
 	const fiscalYearsPageKey = $derived(
@@ -85,7 +82,6 @@
 	}
 
 	function handlePageKeySelect(key: string) {
-		selectedPageKey = key;
 		drawerOpen = false;
 		gotoNavItemPage(key, accountingUnit?.key, fiscalYear?.key);
 	}
@@ -101,7 +97,7 @@
 
 {#snippet nav()}
 	<SideNav
-		selectedPageKey={shownPageKey}
+		selectedPageKey={routedNavItem?.key}
 		onPageKeySelect={handlePageKeySelect}
 		{accountingUnits}
 		{accountingUnit}

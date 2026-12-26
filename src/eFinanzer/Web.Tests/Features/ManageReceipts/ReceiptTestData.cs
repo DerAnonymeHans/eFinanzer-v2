@@ -140,13 +140,14 @@ public static class ReceiptTestData
         CreatedAt = new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero),
         UpdatedAt = new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero),
         ReceiptAt = new DateOnly(2026, 3, 1),
+        Purpose = "Einkauf",
         PaymentType = PaymentType.Bank,
         BudgetPotKey = budgetPotKey,
         Positions = [.. positions],
     };
 
     public static ReceiptPosition Position(string description, decimal amount = -10m,
-        ReceiptPositionState state = ReceiptPositionState.Completed) => new()
+        ReceiptPositionState state = ReceiptPositionState.Booked) => new()
     {
         ReceiptId = 0,
         CreatedAt = new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero),

@@ -14,7 +14,10 @@
 	let { label, children }: Props = $props();
 </script>
 
-<!-- Opens on click instead of hover, so it works on touch screens too -->
+<!--
+	Opens on click instead of hover, so it works on touch screens too. The button reaches beyond the line it is in instead
+	of making it higher, so a label with a hint is as high as one without and fields next to each other stay aligned.
+-->
 <Popover.Root>
 	<Popover.Trigger>
 		{#snippet child({ props })}
@@ -22,7 +25,7 @@
 				{...props}
 				variant="ghost"
 				size="icon-xs"
-				class="text-muted-foreground"
+				class="-my-1 text-muted-foreground"
 				aria-label={`Hilfe zu ${label}`}
 				title={`Hilfe zu ${label}`}
 			>

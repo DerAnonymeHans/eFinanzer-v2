@@ -35,8 +35,8 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
                 CreatedAt = new DateTimeOffset(2026, 2, 1, 10, 0, 0, TimeSpan.Zero),
                 CreatorId = "alice",
                 PaymentType = PaymentType.Bank,
-                Description = "Sommerfest Getränke",
-                Receiver = new ReceiptReceiver { Name = "Getränke Müller", Iban = "DE89370400440532013000" },
+                Purpose = "Sommerfest Getränke",
+                Correspondent = new ReceiptCorrespondent { Name = "Getränke Müller", Iban = "DE89370400440532013000" },
             },
             Receipt("B2B", _budgetPots.Fsr2026, positions: [Position("Flyer", -30m, ReceiptPositionState.Payable)]) with
             {
@@ -45,8 +45,8 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
                 CreatorId = "bob",
                 PaymentType = PaymentType.Cash,
                 Type = ReceiptType.BudgetInstallment,
-                Description = "Druckkosten",
-                Receiver = new ReceiptReceiver { Name = "Copyshop" },
+                Purpose = "Druckkosten",
+                Correspondent = new ReceiptCorrespondent { Name = "Copyshop" },
             },
             Receipt("C3C", OtherBudgetPotKey) with
             {
@@ -54,11 +54,11 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
                 CreatedAt = new DateTimeOffset(2026, 9, 15, 10, 0, 0, TimeSpan.Zero),
                 CreatorId = "alice",
                 PaymentType = PaymentType.Cash,
-                Description = "100%_sicher",
+                Purpose = "100%_sicher",
             },
             // Same texts in other fiscal years, which must never show up
-            Receipt("A1A", _budgetPots.Fsr2027, fiscalYearKey: "2027", positions: [Position("Sterni Kasten")]) with { Description = "Sommerfest Getränke" },
-            Receipt("A1A", _budgetPots.Stura2026, accountingUnitKey: "stura", positions: [Position("Sterni Kasten")]) with { Description = "Sommerfest Getränke" });
+            Receipt("A1A", _budgetPots.Fsr2027, fiscalYearKey: "2027", positions: [Position("Sterni Kasten")]) with { Purpose = "Sommerfest Getränke" },
+            Receipt("A1A", _budgetPots.Stura2026, accountingUnitKey: "stura", positions: [Position("Sterni Kasten")]) with { Purpose = "Sommerfest Getränke" });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
@@ -134,7 +134,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
 
         // Assert
         var states = result.Value!.Items.ToDictionary(x => x.Number, x => x.State);
-        // Completed and Planned: Planned comes first, although "completed" sorts before "planned" in the database
+        // Booked and Planned: Planned comes first, although "booked" sorts before "planned" in the database
         Assert.Equal(ReceiptPositionState.Planned, states["A1A"]);
         Assert.Equal(ReceiptPositionState.Payable, states["B2B"]);
         Assert.Null(states["C3C"]);
@@ -156,7 +156,7 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         var totals = await GetRunningTotals(new GetReceiptsFilter());
 
         // Assert
-        // A1A (bank): -15 completed and +4 planned, deposits +4 and -4. B2B (cash): -30 payable. C3C (cash): no positions
+        // A1A (bank): -15 booked and +4 planned, deposits +4 and -4. B2B (cash): -30 payable. C3C (cash): no positions
         Assert.Equal((-11m, 0m, 0m), totals["A1A"]);
         Assert.Equal((-11m, -30m, 0m), totals["B2B"]);
         Assert.Equal((-11m, -30m, 0m), totals["C3C"]);
@@ -167,16 +167,16 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
     {
         // Act
         var planned = await GetRunningTotals(new GetReceiptsFilter { RunningTotalStates = [ReceiptPositionState.Planned] });
-        var completed = await GetRunningTotals(new GetReceiptsFilter { RunningTotalStates = [ReceiptPositionState.Completed] });
+        var booked = await GetRunningTotals(new GetReceiptsFilter { RunningTotalStates = [ReceiptPositionState.Booked] });
 
         // Assert
-        // A1A is planned as a whole, so its completed position is summed up as well
+        // A1A is planned as a whole, so its booked position is summed up as well
         Assert.Equal((-11m, 0m, 0m), planned["A1A"]);
         // B2B is payable and C3C has no state, so they are neither summed up nor get running totals
         Assert.Equal((0m, 0m, 0m), planned["B2B"]);
         Assert.Equal((0m, 0m, 0m), planned["C3C"]);
-        // No receipt is completed as a whole, although A1A has a completed position
-        Assert.All(completed.Values, x => Assert.Equal((0m, 0m, 0m), x));
+        // No receipt is booked as a whole, although A1A has a booked position
+        Assert.All(booked.Values, x => Assert.Equal((0m, 0m, 0m), x));
     }
 
     [Fact]
@@ -243,14 +243,15 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         Assert.Equal(2, receipt.PositionsCount);
         Assert.Equal(-11m, receipt.TotalAmount);
         Assert.Equal(0m, receipt.TotalDepositAmount);
-        Assert.Equal("Getränke Müller", receipt.Receiver?.Name);
+        Assert.Equal("Getränke Müller", receipt.Correspondent?.Name);
+        Assert.Equal("Sommerfest Getränke", receipt.Purpose);
         Assert.Equal(ReceiptType.Standard, receipt.Type);
         Assert.Equal(ReceiptType.BudgetInstallment, result.Value.Items.Single(x => x.Number == "B2B").Type);
 
         var withoutPositions = result.Value.Items.Single(x => x.Number == "C3C");
         Assert.Equal(0, withoutPositions.PositionsCount);
         Assert.Equal(0m, withoutPositions.TotalAmount);
-        Assert.Null(withoutPositions.Receiver);
+        Assert.Null(withoutPositions.Correspondent);
     }
 
     public static TheoryData<string, GetReceiptsFilter, string[]> Filters => new()
@@ -262,8 +263,8 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         { "without deposit amount", new GetReceiptsFilter { HasDepositAmount = false }, ["C3C", "B2B"] },
         { "receipt state planned", new GetReceiptsFilter { States = [ReceiptPositionState.Planned] }, ["A1A"] },
         { "receipt state payable", new GetReceiptsFilter { States = [ReceiptPositionState.Payable] }, ["B2B"] },
-        // A1A has a completed position, but its state is planned
-        { "receipt state completed", new GetReceiptsFilter { States = [ReceiptPositionState.Completed] }, [] },
+        // A1A has a booked position, but its state is planned
+        { "receipt state booked", new GetReceiptsFilter { States = [ReceiptPositionState.Booked] }, [] },
         { "several receipt states", new GetReceiptsFilter { States = [ReceiptPositionState.Payable, ReceiptPositionState.Planned] }, ["B2B", "A1A"] },
         { "several position states", new GetReceiptsFilter { PositionStates = [ReceiptPositionState.Payable, ReceiptPositionState.Planned] }, ["B2B", "A1A"] },
         { "empty position states", new GetReceiptsFilter { PositionStates = [] }, ["C3C", "B2B", "A1A"] },
@@ -274,15 +275,17 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         // 12:00 at +02:00 is 10:00 UTC
         { "created at to with offset", new GetReceiptsFilter { CreatedAtTo = new DateTimeOffset(2026, 5, 10, 12, 0, 0, TimeSpan.FromHours(2)) }, ["B2B", "A1A"] },
         { "creator", new GetReceiptsFilter { CreatorId = "alice" }, ["C3C", "A1A"] },
-        { "description", new GetReceiptsFilter { Description = "sommerFEST" }, ["A1A"] },
-        { "description with wildcards", new GetReceiptsFilter { Description = "0%_" }, ["C3C"] },
-        { "wildcard matches literally", new GetReceiptsFilter { Description = "%" }, ["C3C"] },
+        { "purpose", new GetReceiptsFilter { Purpose = "sommerFEST" }, ["A1A"] },
+        { "purpose with wildcards", new GetReceiptsFilter { Purpose = "0%_" }, ["C3C"] },
+        { "wildcard matches literally", new GetReceiptsFilter { Purpose = "%" }, ["C3C"] },
         { "position description", new GetReceiptsFilter { PositionDescription = "kasten" }, ["A1A"] },
-        { "receiver name", new GetReceiptsFilter { Receiver = "copy" }, ["B2B"] },
-        { "receiver iban with spaces", new GetReceiptsFilter { Receiver = "3704 0044" }, ["A1A"] },
-        { "search in description", new GetReceiptsFilter { Search = "druck" }, ["B2B"] },
+        { "correspondent name", new GetReceiptsFilter { Correspondent = "copy" }, ["B2B"] },
+        { "correspondent iban with spaces", new GetReceiptsFilter { Correspondent = "3704 0044" }, ["A1A"] },
+        { "search in receipt number", new GetReceiptsFilter { Search = "c3c" }, ["C3C"] },
+        { "search in part of receipt number", new GetReceiptsFilter { Search = "B2" }, ["B2B"] },
+        { "search in purpose", new GetReceiptsFilter { Search = "druck" }, ["B2B"] },
         { "search in position description", new GetReceiptsFilter { Search = "flyer" }, ["B2B"] },
-        { "search in receiver", new GetReceiptsFilter { Search = "müller" }, ["A1A"] },
+        { "search in correspondent", new GetReceiptsFilter { Search = "müller" }, ["A1A"] },
         { "search without match", new GetReceiptsFilter { Search = "nichts" }, [] },
         { "blank search", new GetReceiptsFilter { Search = "  " }, ["C3C", "B2B", "A1A"] },
         { "combined filters", new GetReceiptsFilter { CreatorId = "alice", PaymentType = PaymentType.Bank, Search = "getränke" }, ["A1A"] },

@@ -126,6 +126,15 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
                 .WithMany()
                 .HasForeignKey(v => new { v.AccountingUnitKey, v.FiscalYearKey })
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Only checks that the pot exists in the fiscal year, that it is part of the same budget is validated when
+            // storing the budget. Not checked by Postgres while CappedByBudgetPotKey is null. Restrict, as the key
+            // columns are shared with the other foreign keys and must not be set to null.
+            entity
+                .HasOne(v => v.CappedByBudgetPot)
+                .WithMany()
+                .HasForeignKey(v => new { v.AccountingUnitKey, v.FiscalYearKey, v.CappedByBudgetPotKey })
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<RoleChangeRequest>(entity =>
@@ -137,7 +146,7 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
 
         modelBuilder.Entity<Receipt>(entity =>
         {
-            entity.ComplexProperty(r => r.Receiver, receiver => receiver.ToJson());
+            entity.ComplexProperty(r => r.Correspondent, correspondent => correspondent.ToJson());
         });
     }
 }

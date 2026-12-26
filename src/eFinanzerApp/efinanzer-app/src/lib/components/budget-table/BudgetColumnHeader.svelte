@@ -4,7 +4,9 @@
 
 	const textHeaders: Partial<Record<BudgetColumn, string>> = {
 		description: 'Beschreibung',
-		difference: 'Differenz'
+		difference: 'Differenz',
+		approval: 'Sperrvermerk',
+		cappedBy: 'Gedeckelt durch'
 	};
 
 	/** The planned amount is named by the side of the budget */
@@ -14,7 +16,7 @@
 	const balanceStates: Partial<Record<BudgetColumn, ReceiptPositionState>> = {
 		plannedBalance: 'Planned',
 		payableBalance: 'Payable',
-		completedBalance: 'Completed'
+		bookedBalance: 'Booked'
 	};
 </script>
 

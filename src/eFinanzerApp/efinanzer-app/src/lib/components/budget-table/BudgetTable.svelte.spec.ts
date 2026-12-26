@@ -3,7 +3,9 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import type { Budget, BudgetPot } from '#lib/api/types.js';
 import BudgetTable from './BudgetTable.svelte';
+import { DESCRIPTION_WIDTH_DEFAULT, setDescriptionWidth } from './description-width.svelte.js';
 import { toTableBudget, type BudgetColumn, type BudgetSide } from './budget-rows.js';
+import { potBalances } from '#lib/components/budget-table/budget-test-data.js';
 
 type Groups = Budget['expenditureGroups'];
 
@@ -12,9 +14,7 @@ function pot(key: string, name: string, amount: number, plannedBalance = 0): Bud
 		key,
 		name,
 		amount,
-		plannedBalance,
-		payableBalance: 0,
-		completedBalance: 0
+		...potBalances(plannedBalance)
 	};
 }
 
@@ -50,7 +50,7 @@ test('shows the pots and the sums of their group in the given columns', async ()
 	await expect.element(groupRow).toHaveTextContent('200,00 €');
 	await expect.element(groupRow).not.toHaveTextContent('-200,00 €');
 	await expect.element(page.getByRole('row').filter({ hasText: 'Sommerfest' })).toHaveTextContent('160,00 €');
-	await expect.element(page.getByText('Erledigt')).not.toBeInTheDocument();
+	await expect.element(page.getByText('Gebucht')).not.toBeInTheDocument();
 	await expect.element(page.getByRole('textbox')).not.toBeInTheDocument();
 });
 
@@ -205,14 +205,14 @@ test('lets the user choose the columns of a compared budget', async () => {
 	});
 
 	await page.getByRole('button', { name: 'Spalten von Aktuell wählen' }).click();
-	await page.getByLabelText('Ist-Stand erledigt').click();
+	await page.getByLabelText('Ist-Stand gebucht').click();
 	await page.getByLabelText('Differenz').click();
 	// The second header row names the columns
-	await expect.element(page.getByRole('row').nth(1)).toHaveTextContent('Ist-Stand Erledigt');
-	expect(comparison.columns).toEqual(['amount', 'difference', 'completedBalance']);
+	await expect.element(page.getByRole('row').nth(1)).toHaveTextContent('Ist-Stand Gebucht');
+	expect(comparison.columns).toEqual(['amount', 'difference', 'bookedBalance']);
 
 	// The last column can't be removed
-	await page.getByLabelText('Ist-Stand erledigt').click();
+	await page.getByLabelText('Ist-Stand gebucht').click();
 	await page.getByLabelText('Differenz').click();
 	await expect.element(page.getByLabelText('Ausgaben')).toBeDisabled();
 });
@@ -299,10 +299,10 @@ test('lets the user hide the description and balances of the reference while com
 	await expect.element(page.getByLabelText('Ausgaben')).toBeDisabled();
 	await expect.element(page.getByLabelText('Differenz')).not.toBeInTheDocument();
 
-	await page.getByLabelText('Beschreibung').click();
+	await page.getByLabelText('Beschreibung', { exact: true }).click();
 	await page.getByLabelText('Ist-Stand Geplant').click();
-	await page.getByLabelText('Ist-Stand Erledigt').click();
-	expect(reference.columns).toEqual(['amount', 'completedBalance']);
+	await page.getByLabelText('Ist-Stand Gebucht').click();
+	expect(reference.columns).toEqual(['amount', 'bookedBalance']);
 });
 
 test('shows the income side with its own texts and money received as positive', async () => {
@@ -331,4 +331,37 @@ test('keeps the fixed income pots while editing', async () => {
 	await expect.element(page.getByLabelText('Betrag von Einnahme 1')).toHaveValue('100,00');
 	await expect.element(page.getByRole('button', { name: 'Einnahme 1 entfernen' })).not.toBeInTheDocument();
 	await expect.element(page.getByRole('button', { name: 'Einnahme 2 entfernen' })).toBeInTheDocument();
+});
+
+test('numbers the pots in front of their keys, continuing after the pots before the side', async () => {
+	render(BudgetTable, {
+		side: 'expenditure',
+		reference: budget(current, 'Aktuell', ['amount']),
+		potNumberOffset: 4
+	});
+
+	await expect.element(page.getByRole('row').filter({ hasText: 'Sommerfest' })).toHaveTextContent('5.T-SOMM');
+	await expect.element(page.getByRole('row').filter({ hasText: 'Weihnachtsfeier' })).toHaveTextContent('6.T-WEIH');
+});
+
+test('lets the user resize the description column, also with the keyboard', async () => {
+	render(BudgetTable, { side: 'expenditure', reference: budget(current, 'Aktuell', ['description', 'amount']) });
+
+	const handle = page.getByRole('separator', { name: 'Rechten Rand von Beschreibung verschieben' });
+	await expect.element(handle).toHaveAttribute('aria-valuenow', String(DESCRIPTION_WIDTH_DEFAULT));
+	(handle.element() as HTMLElement).focus();
+	await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+	await expect.element(handle).toHaveAttribute('aria-valuenow', String(DESCRIPTION_WIDTH_DEFAULT + 32));
+
+	// Moving the left edge to the left makes the column wider as well
+	const leftHandle = page.getByRole('separator', { name: 'Linken Rand von Beschreibung verschieben' });
+	(leftHandle.element() as HTMLElement).focus();
+	await userEvent.keyboard('{ArrowLeft}{ArrowRight}{ArrowRight}{ArrowLeft}{ArrowLeft}');
+	await expect.element(leftHandle).toHaveAttribute('aria-valuenow', String(DESCRIPTION_WIDTH_DEFAULT + 48));
+	await userEvent.keyboard('{ArrowRight}');
+	// The handle is part of the header cell of the column
+	expect((handle.element() as HTMLElement).parentElement?.style.width).toBe(`${DESCRIPTION_WIDTH_DEFAULT + 32}px`);
+
+	// The width is shared by all tables, the other tests expect the default
+	setDescriptionWidth(DESCRIPTION_WIDTH_DEFAULT);
 });

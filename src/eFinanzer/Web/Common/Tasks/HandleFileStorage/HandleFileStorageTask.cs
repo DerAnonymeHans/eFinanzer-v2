@@ -21,6 +21,13 @@ public interface IHandleFileStorageTask
     /// Deletes the file at the path relative to the storage directory. Succeeds if there is no such file.
     /// </summary>
     Result Delete(string relativePath);
+
+    /// <summary>
+    /// Resolves the path relative to the storage directory to an absolute path, e.g. for tools that read the file
+    /// themselves. Does not check whether the file exists. Fails with an <see cref="InvalidFilePathError"/> if the
+    /// path is empty, absolute or leaves the storage directory, e.g. via "..".
+    /// </summary>
+    Result<string> GetAbsolutePath(string relativePath);
 }
 
 /// <summary>
@@ -38,7 +45,7 @@ public class HandleFileStorageTask(
 
     public async Task<Result> Save(string relativePath, Stream content, CancellationToken ct)
     {
-        var pathResult = GetFullPath(relativePath);
+        var pathResult = GetAbsolutePath(relativePath);
         if (pathResult.IsError)
             return pathResult.Error;
 
@@ -75,7 +82,7 @@ public class HandleFileStorageTask(
 
     public Task<Result<Stream>> Load(string relativePath, CancellationToken ct)
     {
-        var pathResult = GetFullPath(relativePath);
+        var pathResult = GetAbsolutePath(relativePath);
         if (pathResult.IsError)
             return Task.FromResult<Result<Stream>>(pathResult.Error);
 
@@ -98,7 +105,7 @@ public class HandleFileStorageTask(
 
     public Result Delete(string relativePath)
     {
-        var pathResult = GetFullPath(relativePath);
+        var pathResult = GetAbsolutePath(relativePath);
         if (pathResult.IsError)
             return pathResult.Error;
 
@@ -119,10 +126,7 @@ public class HandleFileStorageTask(
         return Result.Ok();
     }
 
-    /// <summary>
-    /// Resolves the path against the storage directory and makes sure it does not leave it, e.g. via "..".
-    /// </summary>
-    private Result<string> GetFullPath(string relativePath)
+    public Result<string> GetAbsolutePath(string relativePath)
     {
         if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
             return new InvalidFilePathError(relativePath);

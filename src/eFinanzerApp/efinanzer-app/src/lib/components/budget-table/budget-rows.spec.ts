@@ -9,6 +9,7 @@ import {
 	type BudgetGroupRow,
 	type BudgetTableLayout
 } from './budget-rows';
+import { potBalances } from '#lib/components/budget-table/budget-test-data.js';
 
 /** Groups by group key with the keys of their pots, e.g. { G1: ['A', 'B'] } */
 function groups(potKeysByGroupKey: Record<string, string[]>): BudgetGroupRow[] {
@@ -26,7 +27,9 @@ function groups(potKeysByGroupKey: Record<string, string[]>): BudgetGroupRow[] {
 			fixed: false,
 			name: `Topf ${potKey}`,
 			description: null,
-			amount: '0'
+			amount: '0',
+			doReceiptsRequireApproval: false,
+			cappedByKey: null
 		}))
 	}));
 }
@@ -43,9 +46,7 @@ test('toGroupRows puts the default group first and adds it if missing', () => {
 		key: 'A',
 		name: 'A',
 		amount: 1,
-		plannedBalance: 0,
-		payableBalance: 0,
-		completedBalance: 0
+		...potBalances(0, 0, 0)
 	};
 	expect(
 		toGroupRows([
@@ -60,7 +61,7 @@ test('toGroupRows puts the default group first and adds it if missing', () => {
 });
 
 test('toGroupRows locks the keys of the fixed income pots, even those of a template', () => {
-	const pot = { name: 'A', amount: 1, plannedBalance: 0, payableBalance: 0, completedBalance: 0 };
+	const pot = { name: 'A', amount: 1, ...potBalances(0, 0, 0) };
 	const [group] = toGroupRows(
 		[
 			{

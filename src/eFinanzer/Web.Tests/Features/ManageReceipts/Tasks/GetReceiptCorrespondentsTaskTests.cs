@@ -2,29 +2,29 @@ using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Pagination;
 using eFinanzer.Common.Pagination.Errors;
 using eFinanzer.Common.Results.Errors;
-using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptReceivers;
-using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptReceivers.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptCorrespondents;
+using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptCorrespondents.Models;
 using eFinanzer.Tests.Infrastructure;
 using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 
 namespace eFinanzer.Tests.Features.ManageReceipts.Tasks;
 
-public class GetReceiptReceiversTaskTests(DatabaseFixture database) : DatabaseTest(database)
+public class GetReceiptCorrespondentsTaskTests(DatabaseFixture database) : DatabaseTest(database)
 {
     private static readonly OffsetPagination AllItems = new(100);
 
-    private static readonly ReceiptReceiver Mueller = new() { Name = "Getränke Müller", Iban = "DE89370400440532013000" };
-    private static readonly ReceiptReceiver Copyshop = new() { Name = "Copyshop", Addressline1 = "Straße 1" };
-    private static readonly ReceiptReceiver Bakery = new() { Name = "Bäckerei 100%_frisch" };
+    private static readonly ReceiptCorrespondent Mueller = new() { Name = "Getränke Müller", Iban = "DE89370400440532013000", Bank = "Sparkasse" };
+    private static readonly ReceiptCorrespondent Copyshop = new() { Name = "Copyshop", Addressline1 = "Straße 1" };
+    private static readonly ReceiptCorrespondent Bakery = new() { Name = "Bäckerei 100%_frisch" };
 
-    private GetReceiptReceiversTask MyTask => new(Database.CreateContext());
+    private GetReceiptCorrespondentsTask MyTask => new(Database.CreateContext());
 
     public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
         var budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
 
-        Receipt ReceiptOf(string number, ReceiptReceiver? receiver, DateOnly receiptAt, string fiscalYearKey = "2026",
+        Receipt ReceiptOf(string number, ReceiptCorrespondent? correspondent, DateOnly receiptAt, string fiscalYearKey = "2026",
             string accountingUnitKey = "fsr")
         {
             var budgetPotKey = (accountingUnitKey, fiscalYearKey) switch
@@ -33,27 +33,27 @@ public class GetReceiptReceiversTaskTests(DatabaseFixture database) : DatabaseTe
                 ("fsr", "2027") => budgetPots.Fsr2027,
                 _ => budgetPots.Stura2026,
             };
-            return Receipt(number, budgetPotKey, accountingUnitKey, fiscalYearKey) with { Receiver = receiver, ReceiptAt = receiptAt };
+            return Receipt(number, budgetPotKey, accountingUnitKey, fiscalYearKey) with { Correspondent = correspondent, ReceiptAt = receiptAt };
         }
 
         Context.Receipts.AddRange(
             ReceiptOf("A1A", Mueller, new DateOnly(2026, 2, 1)),
             ReceiptOf("B2B", Mueller, new DateOnly(2026, 4, 1)),
             ReceiptOf("C3C", Copyshop, new DateOnly(2026, 6, 1)),
-            // Same name with another address is another receiver
+            // Same name with another address is another correspondent
             ReceiptOf("D4D", Copyshop with { Addressline1 = "Weg 2" }, new DateOnly(2026, 3, 1)),
             ReceiptOf("E5E", null, new DateOnly(2026, 12, 1)),
             // Receipts of other fiscal years of the unit count too
             ReceiptOf("A1A", Bakery, new DateOnly(2027, 1, 15), fiscalYearKey: "2027"),
             // Receipts of other units do not
-            ReceiptOf("A1A", new ReceiptReceiver { Name = "StuRa Lieferant" }, new DateOnly(2026, 5, 1), accountingUnitKey: "stura"));
+            ReceiptOf("A1A", new ReceiptCorrespondent { Name = "StuRa Lieferant" }, new DateOnly(2026, 5, 1), accountingUnitKey: "stura"));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    private static string Describe(GetReceiptReceiverDto receiver) => $"{receiver.Name}|{receiver.Addressline1}";
+    private static string Describe(GetReceiptCorrespondentDto correspondent) => $"{correspondent.Name}|{correspondent.Addressline1}";
 
     [Fact]
-    public async Task GetAll_NoSearch_ReturnsDistinctReceiversOfUnitMostRecentFirst()
+    public async Task GetAll_NoSearch_ReturnsDistinctCorrespondentsOfUnitMostRecentFirst()
     {
         // Act
         var result = await MyTask.GetAll("fsr", null, AllItems, CancellationToken.None);
@@ -67,17 +67,18 @@ public class GetReceiptReceiversTaskTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
-    public async Task GetAll_ReceiverOfSeveralReceipts_ReturnsLatestDateAndCount()
+    public async Task GetAll_CorrespondentOfSeveralReceipts_ReturnsLatestDateAndCount()
     {
         // Act
         var result = await MyTask.GetAll("fsr", null, AllItems, CancellationToken.None);
 
         // Assert
         var mueller = result.Value!.Items.Single(x => x.Name == "Getränke Müller");
-        Assert.Equal(new GetReceiptReceiverDto
+        Assert.Equal(new GetReceiptCorrespondentDto
         {
             Name = "Getränke Müller",
             Iban = "DE89370400440532013000",
+            Bank = "Sparkasse",
             LastReceiptAt = new DateOnly(2026, 4, 1),
             ReceiptsCount = 2,
         }, mueller);
@@ -90,7 +91,7 @@ public class GetReceiptReceiversTaskTests(DatabaseFixture database) : DatabaseTe
     [InlineData("0%_", new[] { "Bäckerei 100%_frisch|" })]
     [InlineData("lieferant", new string[0])]
     [InlineData("  ", new[] { "Bäckerei 100%_frisch|", "Copyshop|Straße 1", "Getränke Müller|", "Copyshop|Weg 2" })]
-    public async Task GetAll_Search_ReturnsMatchingReceivers(string search, string[] expected)
+    public async Task GetAll_Search_ReturnsMatchingCorrespondents(string search, string[] expected)
     {
         // Act
         var result = await MyTask.GetAll("fsr", search, AllItems, CancellationToken.None);

@@ -14,11 +14,14 @@ export interface ComparisonUrlState {
 /** One character per column, so the parameter stays short */
 const COLUMN_CODES: Record<BudgetColumn, string> = {
 	description: 'b',
+	approval: 's',
+	cappedBy: 'k',
 	amount: 'a',
 	difference: 'd',
 	plannedBalance: 'p',
 	payableBalance: 'z',
-	completedBalance: 'e'
+	// Named "erledigt" before, links keep working
+	bookedBalance: 'e'
 };
 const COLUMNS_BY_CODE = new Map(Object.entries(COLUMN_CODES).map(([column, code]) => [code, column as BudgetColumn]));
 

@@ -59,42 +59,84 @@ public class GetBudgetTask(
             .Select(x => new
             {
                 x.Type,
+                x.Key,
+                x.Name,
+                x.Description,
+                Pots = context.BudgetPotVersions
+                    .Where(p => p.BudgetGroupId == x.Id)
+                    .OrderBy(p => p.Id)
+                    .Select(p => new
+                    {
+                        Key = p.BudgetPotKey,
+                        p.Name,
+                        p.Description,
+                        p.Amount,
+                        p.DoReceiptsRequireApproval,
+                        CappedByKey = p.CappedByBudgetPotKey,
+                        PlannedBalance = context.ReceiptPositions
+                            .Where(r => r.Receipt!.AccountingUnitKey == p.AccountingUnitKey &&
+                                        r.Receipt.FiscalYearKey == p.FiscalYearKey &&
+                                        r.Receipt.BudgetPotKey == p.BudgetPotKey)
+                            .Sum(r => r.Amount),
+                        PayableBalance = context.ReceiptPositions
+                            .Where(r => r.Receipt!.AccountingUnitKey == p.AccountingUnitKey &&
+                                        r.Receipt.FiscalYearKey == p.FiscalYearKey &&
+                                        r.Receipt.BudgetPotKey == p.BudgetPotKey &&
+                                        r.State != ReceiptPositionState.Planned)
+                            .Sum(r => r.Amount),
+                        BookedBalance = context.ReceiptPositions
+                            .Where(r => r.Receipt!.AccountingUnitKey == p.AccountingUnitKey &&
+                                        r.Receipt.FiscalYearKey == p.FiscalYearKey &&
+                                        r.Receipt.BudgetPotKey == p.BudgetPotKey &&
+                                        r.State == ReceiptPositionState.Booked)
+                            .Sum(r => r.Amount),
+                    })
+                    .ToArray(),
+            })
+            .ToListAsync(ct);
+
+        // Capping only exists between expenditure pots
+        var expenditurePots = groups
+            .Where(x => x.Type == BudgetPotType.Expenditure)
+            .SelectMany(x => x.Pots)
+            .ToList();
+        var planned = CappedBalanceCalculator.Calculate(expenditurePots
+            .Select(p => new CappedBalanceCalculator.Pot(p.Key, p.CappedByKey, p.Amount, p.PlannedBalance)).ToList());
+        var payable = CappedBalanceCalculator.Calculate(expenditurePots
+            .Select(p => new CappedBalanceCalculator.Pot(p.Key, p.CappedByKey, p.Amount, p.PayableBalance)).ToList());
+        var booked = CappedBalanceCalculator.Calculate(expenditurePots
+            .Select(p => new CappedBalanceCalculator.Pot(p.Key, p.CappedByKey, p.Amount, p.BookedBalance)).ToList());
+
+        var groupDtos = groups
+            .Select(x => new
+            {
+                x.Type,
                 Group = new GetBudgetDto.GroupDto
                 {
                     Key = x.Key,
                     Name = x.Name,
                     Description = x.Description,
-                    Pots = context.BudgetPotVersions
-                        .Where(p => p.BudgetGroupId == x.Id)
-                        .OrderBy(p => p.Id)
+                    Pots = x.Pots
                         .Select(p => new GetBudgetDto.PotDto
                         {
-                            Key = p.BudgetPotKey,
+                            Key = p.Key,
                             Name = p.Name,
                             Description = p.Description,
                             Amount = p.Amount,
-                            PlannedBalance = context.ReceiptPositions
-                                .Where(r => r.Receipt!.AccountingUnitKey == p.AccountingUnitKey &&
-                                            r.Receipt.FiscalYearKey == p.FiscalYearKey &&
-                                            r.Receipt.BudgetPotKey == p.BudgetPotKey)
-                                .Sum(r => r.Amount),
-                            PayableBalance = context.ReceiptPositions
-                                .Where(r => r.Receipt!.AccountingUnitKey == p.AccountingUnitKey &&
-                                            r.Receipt.FiscalYearKey == p.FiscalYearKey &&
-                                            r.Receipt.BudgetPotKey == p.BudgetPotKey &&
-                                            r.State != ReceiptPositionState.Planned)
-                                .Sum(r => r.Amount),
-                            CompletedBalance = context.ReceiptPositions
-                                .Where(r => r.Receipt!.AccountingUnitKey == p.AccountingUnitKey &&
-                                            r.Receipt.FiscalYearKey == p.FiscalYearKey &&
-                                            r.Receipt.BudgetPotKey == p.BudgetPotKey &&
-                                            r.State == ReceiptPositionState.Completed)
-                                .Sum(r => r.Amount),
+                            DoReceiptsRequireApproval = p.DoReceiptsRequireApproval,
+                            CappedByKey = p.CappedByKey,
+                            PlannedBalanceWithoutCapping = p.PlannedBalance,
+                            PayableBalanceWithoutCapping = p.PayableBalance,
+                            BookedBalanceWithoutCapping = p.BookedBalance,
+                            // Income pots are not part of the calculation
+                            PlannedBalanceWithCapping = planned.GetValueOrDefault(p.Key, p.PlannedBalance),
+                            PayableBalanceWithCapping = payable.GetValueOrDefault(p.Key, p.PayableBalance),
+                            BookedBalanceWithCapping = booked.GetValueOrDefault(p.Key, p.BookedBalance),
                         })
                         .ToArray(),
                 },
             })
-            .ToListAsync(ct);
+            .ToList();
 
         return new GetBudgetDto
         {
@@ -107,9 +149,10 @@ public class GetBudgetTask(
             CreatedAt = budget.CreatedAt,
             SetApprovedBy = budget.SetApprovedBy,
             ApprovedAt = budget.ApprovedAt,
+            ApprovalComment = budget.ApprovalComment,
             ValidFrom = budget.ValidFrom,
-            IncomeGroups = groups.Where(x => x.Type == BudgetPotType.Income).Select(x => x.Group).ToArray(),
-            ExpenditureGroups = groups.Where(x => x.Type == BudgetPotType.Expenditure).Select(x => x.Group).ToArray(),
+            IncomeGroups = groupDtos.Where(x => x.Type == BudgetPotType.Income).Select(x => x.Group).ToArray(),
+            ExpenditureGroups = groupDtos.Where(x => x.Type == BudgetPotType.Expenditure).Select(x => x.Group).ToArray(),
         };
     }
 }

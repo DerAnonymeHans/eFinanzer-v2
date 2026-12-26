@@ -21,11 +21,13 @@ public class UpdateReceiptTask(
     {
         Result[] validations =
         [
-            ReceiptValidation.ValidateDescription(command.Description),
+            ReceiptValidation.ValidatePurpose(command.Purpose),
+            ReceiptValidation.ValidateComment(command.Comment),
+            ReceiptValidation.ValidateApprovalComment(command.ApprovalComment),
             ReceiptValidation.ValidatePaymentType(command.PaymentType),
             ReceiptValidation.ValidateType(command.Type),
             ReceiptValidation.ValidateBudgetPot(command.Type, command.BudgetPotKey),
-            ReceiptValidation.ValidateReceiver(command.Receiver),
+            ReceiptValidation.ValidateCorrespondent(command.Correspondent),
             ReceiptValidation.ValidatePositionCount(command.Positions?.Length),
             .. command.Positions?.Select((x, i) => ReceiptValidation.ValidatePosition(i, x.Description, x.Comment,
                 x.Amount, x.DepositAmount, x.State)) ?? [],
@@ -64,10 +66,13 @@ public class UpdateReceiptTask(
         var now = timeProvider.GetUtcNow();
 
         receipt.ReceiptAt = command.ReceiptAt;
-        receipt.Description = command.Description;
+        receipt.BookedAt = command.BookedAt;
+        receipt.Purpose = command.Purpose.Trim();
+        receipt.Comment = command.Comment;
+        receipt.ApprovalComment = command.ApprovalComment;
         receipt.PaymentType = command.PaymentType;
         receipt.Type = command.Type;
-        receipt.Receiver = command.Receiver?.ToEntity();
+        receipt.Correspondent = command.Correspondent?.ToEntity();
         receipt.BudgetPotKey = budgetPotKey;
         context.Entry(receipt).Property(x => x.UpdatedAt).CurrentValue = now;
 

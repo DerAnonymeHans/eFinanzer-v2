@@ -29,10 +29,13 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         FiscalYearKey = "2026",
         Number = "A1B",
         ReceiptAt = new DateOnly(2026, 8, 1),
-        Description = "Neue Beschreibung",
+        BookedAt = new DateOnly(2026, 8, 3),
+        Purpose = "Neue Beschreibung",
+        Comment = "Neuer Kommentar",
+        ApprovalComment = "Freigegeben",
         PaymentType = PaymentType.Cash,
         Type = ReceiptType.Standard,
-        Receiver = new ReceiptReceiverDto { Name = "Müller", Addressline1 = "Straße 1" },
+        Correspondent = new ReceiptCorrespondentDto { Name = "Müller", Addressline1 = "Straße 1" },
         BudgetPotKey = _budgetPots.Fsr2026,
         Positions = _receipt.Positions!
             .Select(x => new UpdateReceiptPosition
@@ -60,6 +63,20 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         => await Context.Receipts.Include(x => x.Positions).SingleAsync(x => x.Number == number, TestContext.Current.CancellationToken);
 
     [Fact]
+    public async Task Update_WithoutBookedAt_RemovesBookingDate()
+    {
+        // Arrange
+        Assert.True((await MyTask.Update(ValidCommand, CancellationToken.None)).IsSuccess);
+
+        // Act
+        var result = await MyTask.Update(ValidCommand with { BookedAt = null }, CancellationToken.None);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Null((await LoadReceipt()).BookedAt);
+    }
+
+    [Fact]
     public async Task Update_ValidCommand_UpdatesFieldsAndKeepsCreation()
     {
         // Act
@@ -69,10 +86,13 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.True(result.IsSuccess);
         var stored = await LoadReceipt();
         Assert.Equal(new DateOnly(2026, 8, 1), stored.ReceiptAt);
-        Assert.Equal("Neue Beschreibung", stored.Description);
+        Assert.Equal(new DateOnly(2026, 8, 3), stored.BookedAt);
+        Assert.Equal("Neue Beschreibung", stored.Purpose);
+        Assert.Equal("Neuer Kommentar", stored.Comment);
+        Assert.Equal("Freigegeben", stored.ApprovalComment);
         Assert.Equal(PaymentType.Cash, stored.PaymentType);
         Assert.Equal(ReceiptType.Standard, stored.Type);
-        Assert.Equal(new ReceiptReceiver { Name = "Müller", Addressline1 = "Straße 1" }, stored.Receiver);
+        Assert.Equal(new ReceiptCorrespondent { Name = "Müller", Addressline1 = "Straße 1" }, stored.Correspondent);
         Assert.Equal(FixedTimeProvider.DefaultNow, stored.UpdatedAt);
         Assert.Equal(Created, stored.CreatedAt);
         Assert.Equal("alice", stored.CreatorId);
@@ -127,7 +147,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal("Neue Beschreibung", (await LoadReceipt()).Description);
+        Assert.Equal("Neue Beschreibung", (await LoadReceipt()).Purpose);
     }
 
     [Fact]
@@ -153,7 +173,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         // Assert
         Assert.True(result.IsSuccess);
         var other = await Context.Receipts.SingleAsync(x => x.FiscalYearKey == "2027", TestContext.Current.CancellationToken);
-        Assert.Null(other.Description);
+        Assert.Equal("Einkauf", other.Purpose);
     }
 
     [Fact]
@@ -234,7 +254,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.True(result.IsSuccess);
         var stored = await LoadReceipt("C2D");
         Assert.Equal("ALT", stored.BudgetPotKey);
-        Assert.Equal("Neue Beschreibung", stored.Description);
+        Assert.Equal("Neue Beschreibung", stored.Purpose);
     }
 
     [Theory]

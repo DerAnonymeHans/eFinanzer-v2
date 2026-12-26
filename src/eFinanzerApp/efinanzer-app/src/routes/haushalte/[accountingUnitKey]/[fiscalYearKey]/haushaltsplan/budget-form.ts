@@ -7,6 +7,7 @@ import {
 	DEFAULT_GROUP_KEY,
 	isDefaultGroupAt,
 	type BudgetGroupRow,
+	type BudgetPotRow,
 	type BudgetSide
 } from '#lib/components/budget-table/budget-rows.js';
 import {
@@ -76,6 +77,7 @@ export function validateBudgetForm(form: BudgetForm, { isCreate }: { isCreate: b
 
 	validateGroups(form.incomeGroups, potKeyCounts, table);
 	validateGroups(form.expenditureGroups, potKeyCounts, table);
+	validateCapping(form.expenditureGroups, table);
 
 	return {
 		key: isCreate ? validateKey(form.key.trim(), KEY_MAX_LENGTH) : undefined,
@@ -120,6 +122,35 @@ function validateGroups(groups: BudgetGroupRow[], potKeyCounts: Map<string, numb
 }
 
 /**
+ * A pot can be capped by another expenditure pot of the budget, see BudgetValidation.ValidateCapping in the backend.
+ * Every pot has at most one capping pot, so following the chain from every pot finds the cycles.
+ */
+function validateCapping(groups: BudgetGroupRow[], table: BudgetTableErrors) {
+	const pots = groups.flatMap((group) => group.pots);
+	const cappedByKeyByPotKey = new Map(pots.map((pot) => [pot.key.trim(), pot.cappedByKey || null]));
+	const setError = (pot: BudgetPotRow, cappedBy: string) =>
+		(table.pots[pot.rowKey] = { ...table.pots[pot.rowKey], cappedBy });
+
+	for (const pot of pots) {
+		const key = pot.key.trim();
+		if (!pot.cappedByKey) continue;
+		if (pot.cappedByKey === key) setError(pot, 'Ein Topf kann sich nicht selbst decken');
+		else if (!cappedByKeyByPotKey.has(pot.cappedByKey)) setError(pot, 'Diesen Ausgabentopf gibt es nicht im Plan');
+		else {
+			// Only the pots of the cycle are marked, not the ones leading into it
+			const chain = new Set<string>([key]);
+			for (let next = cappedByKeyByPotKey.get(key); next && !chain.has(next); next = cappedByKeyByPotKey.get(next)) {
+				chain.add(next);
+				if (cappedByKeyByPotKey.get(next) === key) {
+					setError(pot, 'Die Deckelung ist zirkulär');
+					break;
+				}
+			}
+		}
+	}
+}
+
+/**
  * Shows an InvalidInputError of the API at its field, e.g. "ExpenditureGroups[1].Pots[0].Key". Undefined if the field
  * is not part of the form.
  */
@@ -142,8 +173,8 @@ export function toServerErrors(field: string, form: BudgetForm): BudgetFormError
 			errors.table.groups[group.rowKey] = { [groupField]: message };
 		} else {
 			const pot = group.pots[Number(match[3])];
-			const potField = ({ Key: 'key', Name: 'name', Amount: 'amount' } as const)[
-				match[4] as 'Key' | 'Name' | 'Amount'
+			const potField = ({ Key: 'key', Name: 'name', Amount: 'amount', CappedByKey: 'cappedBy' } as const)[
+				match[4] as 'Key' | 'Name' | 'Amount' | 'CappedByKey'
 			];
 			if (!pot || !potField) return undefined;
 			errors.table.pots[pot.rowKey] = { [potField]: message };
@@ -167,8 +198,8 @@ export function rejectedSide(field: string): BudgetSide | undefined {
 	return undefined;
 }
 
-/** The groups and pots of a side as sent to the API */
-export function toGroupInputs(groups: BudgetGroupRow[]): BudgetGroupInput[] {
+/** The groups and pots of a side as sent to the API, only expenditure pots can be capped */
+export function toGroupInputs(groups: BudgetGroupRow[], side: BudgetSide): BudgetGroupInput[] {
 	return sentGroups(groups).map((group) => ({
 		key: group.key.trim(),
 		name: emptyToNull(group.name),
@@ -177,7 +208,9 @@ export function toGroupInputs(groups: BudgetGroupRow[]): BudgetGroupInput[] {
 			key: pot.key.trim(),
 			name: emptyToNull(pot.name),
 			description: emptyToNull(pot.description),
-			amount: amountOf(pot.amount)
+			amount: amountOf(pot.amount),
+			doReceiptsRequireApproval: pot.doReceiptsRequireApproval,
+			cappedByKey: side === 'expenditure' ? pot.cappedByKey : null
 		}))
 	}));
 }

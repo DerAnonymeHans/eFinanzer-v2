@@ -15,5 +15,5 @@ public enum ReceiptPositionState
     /// <summary>
     /// The accounting units money has flown.
     /// </summary>
-    Completed
+    Booked
 }

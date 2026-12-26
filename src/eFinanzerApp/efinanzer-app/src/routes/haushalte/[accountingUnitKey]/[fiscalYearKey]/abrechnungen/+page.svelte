@@ -41,7 +41,7 @@
 				'number',
 				'receiptAt',
 				'state',
-				'title',
+				'purpose',
 				'budgetPot',
 				'paymentType',
 				'amount',
@@ -57,7 +57,8 @@
 				'number',
 				'receiptAt',
 				'state',
-				'title',
+				'purpose',
+				'correspondent',
 				'budgetPot',
 				'paymentType',
 				'amount',
@@ -67,9 +68,9 @@
 				'runningTotalAmount',
 				'runningDepositAmount'
 			],
-			// Only money that has actually flown: completed receipts, and completed positions for the balances
-			filter: { States: ['Completed'], RunningTotalStates: ['Completed'] },
-			totalCards: ['completedMoney', 'completedCash', 'completedBank', 'completedDeposit']
+			// Only money that has actually flown: booked receipts, and booked positions for the balances
+			filter: { States: ['Booked'], RunningTotalStates: ['Booked'] },
+			totalCards: ['bookedMoney', 'bookedCash', 'bookedBank', 'bookedDeposit']
 		},
 		{
 			key: 'kassenbuch',
@@ -79,14 +80,14 @@
 				'number',
 				'receiptAt',
 				'state',
-				'title',
+				'purpose',
 				'budgetPot',
 				'amount',
 				'depositAmount',
 				'runningCashAmount'
 			],
-			filter: { PaymentType: 'Cash', States: ['Completed'], RunningTotalStates: ['Completed'] },
-			totalCards: ['completedCash']
+			filter: { PaymentType: 'Cash', States: ['Booked'], RunningTotalStates: ['Booked'] },
+			totalCards: ['bookedCash']
 		},
 		{
 			key: 'pfandbuch',
@@ -95,15 +96,15 @@
 				'number',
 				'receiptAt',
 				'state',
-				'title',
+				'purpose',
 				'budgetPot',
 				'paymentType',
 				'amount',
 				'depositAmount',
 				'runningDepositAmount'
 			],
-			filter: { HasDepositAmount: true, States: ['Completed'], RunningTotalStates: ['Completed'] },
-			totalCards: ['completedDeposit']
+			filter: { HasDepositAmount: true, States: ['Booked'], RunningTotalStates: ['Booked'] },
+			totalCards: ['bookedDeposit']
 		}
 	];
 </script>
