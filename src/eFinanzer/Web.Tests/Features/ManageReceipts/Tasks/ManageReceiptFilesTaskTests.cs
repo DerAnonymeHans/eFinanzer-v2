@@ -148,8 +148,8 @@ public class ManageReceiptFilesTaskTests(DatabaseFixture database) : DatabaseTes
             [
                 command.Positions[0] with { Files = [New("c"), New("d")] },
                 command.Positions[1] with { Files = [New("e")] },
-                // Has no id yet and the same escaped name as the first one
-                new UpdateReceiptPosition { Description = "Getränke / Eis Größe L", Amount = 1m, State = ReceiptPositionState.Planned, Files = [New("f")] },
+                // Has no id yet
+                new UpdateReceiptPosition { Description = "Bier", Amount = 1m, State = ReceiptPositionState.Planned, Files = [New("f")] },
             ],
             Uploads = Uploads(("a", "Protokoll März.pdf", Pdf), ("b", "scan.pdf", Pdf), ("c", "scan.pdf", Pdf),
                 ("d", "Scan.PDF", Pdf), ("e", "foto.jpg", OtherPdf), ("f", "scan.pdf", Pdf)),
@@ -165,19 +165,6 @@ public class ManageReceiptFilesTaskTests(DatabaseFixture database) : DatabaseTes
         Assert.Equal(OtherPdf, await Read("foto.jpg"));
         Assert.Equal(((long)Pdf.Length, "carol", FixedTimeProvider.DefaultNow),
             (receipt.Files[0].SizeInBytes, receipt.Files[0].CreatorId, receipt.Files[0].CreatedAt));
-
-        async Task<string> GetDownloadName(string fileName)
-        {
-            var file = (await CreateFilesTask().Load("fsr", "2026", "A1B", fileName, CancellationToken.None)).Value!;
-            await file.Content.DisposeAsync();
-            return file.FileName;
-        }
-        Assert.Equal("fsr_2026_A1B_Protokoll-Maerz.pdf", await GetDownloadName("Protokoll März.pdf"));
-        Assert.Equal("fsr_2026_A1B_scan.pdf", await GetDownloadName("scan.pdf"));
-        Assert.Equal("fsr_2026_A1B_Rechnung_Getraenke-Eis-Groesse-L.pdf", await GetDownloadName("scan_2.pdf"));
-        Assert.Equal("fsr_2026_A1B_Rechnung_Getraenke-Eis-Groesse-L_2.pdf", await GetDownloadName("Scan_3.PDF"));
-        Assert.Equal("fsr_2026_A1B_Rechnung_Position.jpg", await GetDownloadName("foto.jpg"));
-        Assert.Equal("fsr_2026_A1B_Rechnung_Getraenke-Eis-Groesse-L_3.pdf", await GetDownloadName("scan_4.pdf"));
     }
 
     [Theory]
@@ -503,8 +490,7 @@ public class ManageReceiptFilesTaskTests(DatabaseFixture database) : DatabaseTes
         var content = new MemoryStream();
         await using (result.Value!.Content)
             await result.Value.Content.CopyToAsync(content, TestContext.Current.CancellationToken);
-        Assert.Equal((ofPosition ? "fsr_2026_A1B_Rechnung_Getraenke-Eis-Groesse-L.pdf" : "fsr_2026_A1B_Protokoll.pdf", "application/pdf"),
-            (result.Value.FileName, result.Value.ContentType));
+        Assert.Equal("application/pdf", result.Value.ContentType);
         Assert.Equal(Pdf, content.ToArray());
     }
 

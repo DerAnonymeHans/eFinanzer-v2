@@ -46,7 +46,7 @@ public class GetReceiptFileEndpoint : IEndpoint
         {
             // The content is not checked on upload, so browsers must not guess another type
             response.Headers.XContentTypeOptions = "nosniff";
-            return TypedResults.Stream(result.Value.Content, result.Value.ContentType, result.Value.FileName);
+            return TypedResults.Stream(result.Value.Content, result.Value.ContentType, fileName);
         }
 
         return result.Error switch

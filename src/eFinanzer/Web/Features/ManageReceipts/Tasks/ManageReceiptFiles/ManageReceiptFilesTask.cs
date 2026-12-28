@@ -85,17 +85,12 @@ public class ManageReceiptFilesTask(
     {
         number = ReceiptValidation.NormalizeNumber(number);
 
-        var receipt = await context.Receipts
-            .Include(x => x.Files)
-            .Include(x => x.Positions!)
-            .ThenInclude(x => x.Files)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(x => x.AccountingUnitKey == accountingUnitKey &&
-                                      x.FiscalYearKey == fiscalYearKey &&
-                                      x.Number == number, ct);
         // Only names with an entry are safe to use in a path
-        var downloadName = receipt is null ? null : ReceiptFileNaming.GetDownloadName(receipt, fileName);
-        if (downloadName is null)
+        var exists = await context.Receipts
+            .Where(x => x.AccountingUnitKey == accountingUnitKey && x.FiscalYearKey == fiscalYearKey && x.Number == number)
+            .AnyAsync(x => x.Files!.Any(f => f.FileName == fileName) ||
+                           x.Positions!.Any(p => p.Files!.Any(f => f.FileName == fileName)), ct);
+        if (!exists)
             return new NotFoundError(nameof(ReceiptFile), $"{accountingUnitKey}/{fiscalYearKey}/{number}/{fileName}");
 
         var path = GetFilePath(accountingUnitKey, fiscalYearKey, number, fileName);
@@ -107,7 +102,7 @@ public class ManageReceiptFilesTask(
         }
 
         return new ReceiptFileContent(loadResult.Value,
-            ReceiptFileValidation.ContentTypesByExtension[ReceiptFileValidation.GetExtension(fileName)], downloadName);
+            ReceiptFileValidation.ContentTypesByExtension[ReceiptFileValidation.GetExtension(fileName)]);
     }
 
     public Result DeleteReceiptFolder(string accountingUnitKey, string fiscalYearKey, string number)

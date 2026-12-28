@@ -69,7 +69,7 @@ public class ReceiptFileEndpointTests(DatabaseFixture database) : DatabaseTest(d
         Assert.Equal(HttpStatusCode.NoContent, updateResponse.StatusCode);
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
         Assert.Equal("application/pdf", getResponse.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("fsr_2026_A1B_scan.pdf", getResponse.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Equal("scan.pdf", getResponse.Content.Headers.ContentDisposition?.FileNameStar);
         Assert.Equal(Pdf, await getResponse.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.Conflict, secondUpdateResponse.StatusCode);
     }
