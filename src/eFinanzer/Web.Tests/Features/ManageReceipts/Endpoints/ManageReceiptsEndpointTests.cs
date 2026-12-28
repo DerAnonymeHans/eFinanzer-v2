@@ -74,7 +74,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
         // Valid body for the create and update endpoints, so the request reaches the authorization check
         Content = method switch
         {
-            "POST" => JsonContent.Create(new
+            "POST" => JsonFormContent.Create(new
             {
                 accountingUnitKey = "fsr",
                 fiscalYearKey = "2026",
@@ -85,14 +85,16 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
                 budgetPotKey = _budgetPots.Fsr2026,
                 positions = new[] { new { description = "Bier", amount = -15m, state = "Booked" } },
             }),
-            "PUT" => JsonContent.Create(new
+            "PUT" => JsonFormContent.Create(new
             {
+                updatedAt = "2026-03-01T12:00:00+00:00",
                 receiptAt = "2026-07-20",
                 bookedAt = "2026-07-22",
                 purpose = "Sommerfest",
                 paymentType = "Bank",
                 budgetPotKey = _budgetPots.Fsr2026,
                 positions = Array.Empty<object>(),
+                files = Array.Empty<object>(),
             }),
             _ => null,
         },
@@ -201,7 +203,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
         var client = _factory.CreateAuthorizedClient(KeycloakGroups.GetAccountingUnitRoleGroup("fsr", AccountingUnitRole.Treasurer));
 
         // Act
-        var response = await client.PostAsJsonAsync($"{BaseUrl}/create-receipt", new
+        var response = await client.PostAsync($"{BaseUrl}/create-receipt", JsonFormContent.Create(new
         {
             accountingUnitKey = "stura",
             fiscalYearKey = "2026",
@@ -211,7 +213,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
             paymentType = "Cash",
             budgetPotKey = _budgetPots.Stura2026,
             positions = Array.Empty<object>(),
-        }, TestContext.Current.CancellationToken);
+        }), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -225,7 +227,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
         var client = _factory.CreateAuthorizedClient(FinanceAdministrator);
 
         // Act
-        var response = await client.PostAsJsonAsync($"{BaseUrl}/create-receipt", new
+        var response = await client.PostAsync($"{BaseUrl}/create-receipt", JsonFormContent.Create(new
         {
             accountingUnitKey = "fsr",
             fiscalYearKey = "2026",
@@ -235,7 +237,7 @@ public class ManageReceiptsEndpointTests(DatabaseFixture database) : DatabaseTes
             paymentType = "Cash",
             budgetPotKey = _budgetPots.Fsr2026,
             positions = new[] { new { description = "", amount = 1m, state = "Planned" } },
-        }, TestContext.Current.CancellationToken);
+        }), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

@@ -17,6 +17,8 @@ public record ReceiptPositionDto
     public required DateTimeOffset CreatedAt { get; init; }
     public required DateTimeOffset UpdatedAt { get; init; }
 
+    public required ReceiptFileDto[] Files { get; init; }
+
     public static ReceiptPositionDto FromEntity(ReceiptPosition position) => new()
     {
         Id = position.Id,
@@ -27,5 +29,10 @@ public record ReceiptPositionDto
         State = position.State,
         CreatedAt = position.CreatedAt,
         UpdatedAt = position.UpdatedAt,
+        Files = position.Files!
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .Select(ReceiptFileDto.FromEntity)
+            .ToArray(),
     };
 }

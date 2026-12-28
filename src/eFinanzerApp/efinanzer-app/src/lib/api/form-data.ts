@@ -14,6 +14,13 @@ export function toFormData(body: Record<string, FormValue>): FormData {
 	return form;
 }
 
+/** `bodySerializer` for endpoints that take JSON (in the field `data`) together with files */
+export function toJsonForm(body: { data: unknown }): FormData {
+	const form = new FormData();
+	form.append('data', JSON.stringify(body.data));
+	return form;
+}
+
 function append(form: FormData, name: string, value: FormValue) {
 	if (value === null || value === undefined) return;
 

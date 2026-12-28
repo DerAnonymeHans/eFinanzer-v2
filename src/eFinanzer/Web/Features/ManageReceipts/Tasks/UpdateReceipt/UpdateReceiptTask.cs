@@ -1,6 +1,9 @@
 using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Results.Errors;
+using eFinanzer.Features.ManageReceipts.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
+using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +16,7 @@ public interface IUpdateReceiptTask
 
 public class UpdateReceiptTask(
     EFinanzerDbContext context,
+    IManageReceiptFilesTask manageReceiptFilesTask,
     TimeProvider timeProvider,
     ILogger<UpdateReceiptTask> logger
     ) : IUpdateReceiptTask
@@ -32,20 +36,31 @@ public class UpdateReceiptTask(
             .. command.Positions?.Select((x, i) => ReceiptValidation.ValidatePosition(i, x.Description, x.Comment,
                 x.Amount, x.DepositAmount, x.State)) ?? [],
             ValidatePositionIds(command.Positions),
+            ReceiptFileValidation.Validate(command.Files, command.Positions?.Select(x => x.Files) ?? [], command.Uploads),
         ];
         var failedValidation = validations.FirstOrDefault(x => x.IsError);
         if (failedValidation is not null)
             return failedValidation;
 
         var number = ReceiptValidation.NormalizeNumber(command.Number);
+
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        await context.LockReceipt(command.AccountingUnitKey, command.FiscalYearKey, number, ct);
+
         var receipt = await context.Receipts
             .AsTracking()
-            .Include(x => x.Positions)
+            .Include(x => x.Files)
+            .Include(x => x.Positions!)
+            .ThenInclude(x => x.Files)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.AccountingUnitKey == command.AccountingUnitKey &&
                                       x.FiscalYearKey == command.FiscalYearKey &&
                                       x.Number == number, ct);
         if (receipt is null)
             return new NotFoundError(nameof(Receipt), $"{command.AccountingUnitKey}/{command.FiscalYearKey}/{number}");
+
+        if (receipt.UpdatedAt != command.UpdatedAt)
+            return new ReceiptChangedError(command.AccountingUnitKey, command.FiscalYearKey, number);
 
         var today = DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
         var budgetPotKey = ReceiptValidation.ResolveBudgetPotKey(command.Type, command.BudgetPotKey);
@@ -77,13 +92,17 @@ public class UpdateReceiptTask(
         context.Entry(receipt).Property(x => x.UpdatedAt).CurrentValue = now;
 
         var keptPositionIds = positions.Where(x => x.Id is not null).Select(x => x.Id!.Value).ToHashSet();
-        context.ReceiptPositions.RemoveRange(existingPositions.Values.Where(x => !keptPositionIds.Contains(x.Id)));
+        var removedPositions = existingPositions.Values.Where(x => !keptPositionIds.Contains(x.Id)).ToList();
+        var previousFileNames = receipt.Files!.Select(x => x.FileName)
+            .Concat(receipt.Positions!.SelectMany(x => x.Files!).Select(x => x.FileName))
+            .ToList();
+        var positionFiles = new List<(ReceiptPosition Position, ReceiptFileInput[] Files)>();
 
         foreach (var input in positions)
         {
             if (input.Id is null)
             {
-                receipt.Positions!.Add(new ReceiptPosition
+                var newPosition = new ReceiptPosition
                 {
                     ReceiptId = receipt.Id,
                     CreatedAt = now,
@@ -93,7 +112,10 @@ public class UpdateReceiptTask(
                     Amount = input.Amount,
                     DepositAmount = input.DepositAmount,
                     State = input.State,
-                });
+                    Files = [],
+                };
+                receipt.Positions!.Add(newPosition);
+                positionFiles.Add((newPosition, input.Files));
                 continue;
             }
 
@@ -103,6 +125,7 @@ public class UpdateReceiptTask(
             position.Amount = input.Amount;
             position.DepositAmount = input.DepositAmount;
             position.State = input.State;
+            positionFiles.Add((position, input.Files));
 
             // Only positions that actually changed get a new timestamp
             var positionEntry = context.Entry(position);
@@ -110,11 +133,136 @@ public class UpdateReceiptTask(
                 positionEntry.Property(x => x.UpdatedAt).CurrentValue = now;
         }
 
+        var newFilesResult = UpdateFiles(receipt, command, positionFiles, previousFileNames, now);
+        if (newFilesResult.IsError)
+            return newFilesResult.Error;
+
+        context.ReceiptPositions.RemoveRange(removedPositions);
         await context.SaveChangesAsync(ct);
+
+        var storeResult = await manageReceiptFilesTask.Store(command.AccountingUnitKey, command.FiscalYearKey, number,
+            newFilesResult.Value, ct);
+        if (storeResult.IsError)
+            return storeResult;
+
+        await transaction.CommitAsync(CancellationToken.None);
+        await transaction.DisposeAsync();
+
+        await DeleteUnusedFiles(receipt, previousFileNames);
 
         logger.LogInformation("Updated receipt {ReceiptNumber} in fiscal year {FiscalYearKey} of accounting unit {AccountingUnitKey}",
             number, command.FiscalYearKey, command.AccountingUnitKey);
         return Result.Ok();
+    }
+
+    /// <summary>
+    /// Updates the file entries of the receipt and its positions. Returns the files to store by their names.
+    /// </summary>
+    private static Result<Dictionary<string, IFormFile>> UpdateFiles(Receipt receipt, UpdateReceiptCommand command,
+        List<(ReceiptPosition Position, ReceiptFileInput[] Files)> positionFiles, List<string> previousFileNames,
+        DateTimeOffset now)
+    {
+        var newFiles = new Dictionary<string, IFormFile>();
+        var usedNames = previousFileNames.ToList();
+
+        var receiptResult = UpdateList(receipt.Files!, command.Files, (fileName, size) => new ReceiptFile
+        {
+            ReceiptId = receipt.Id,
+            FileName = fileName,
+            SizeInBytes = size,
+            CreatedAt = now,
+            CreatorId = command.UserId,
+        });
+        if (receiptResult.IsError)
+            return receiptResult.Error;
+
+        foreach (var (position, files) in positionFiles)
+        {
+            var positionResult = UpdateList(position.Files!, files, (fileName, size) => new ReceiptPositionFile
+            {
+                ReceiptPositionId = position.Id,
+                FileName = fileName,
+                SizeInBytes = size,
+                CreatedAt = now,
+                CreatorId = command.UserId,
+            });
+            if (positionResult.IsError)
+                return positionResult.Error;
+        }
+
+        return newFiles;
+
+        Result UpdateList<TFile>(List<TFile> files, ReceiptFileInput[] inputs, Func<string, long, TFile> create)
+            where TFile : IStoredFile
+        {
+            var existingFiles = files.ToDictionary(x => x.Id);
+            var keptIds = inputs.Where(x => x.Id is not null).Select(x => x.Id!.Value).ToHashSet();
+            foreach (var id in keptIds)
+            {
+                if (!existingFiles.ContainsKey(id))
+                    return new NotFoundError(typeof(TFile).Name, id.ToString());
+            }
+
+            files.RemoveAll(x => !keptIds.Contains(x.Id));
+
+            foreach (var input in inputs.Where(x => x.Content is not null))
+            {
+                var upload = command.Uploads.GetFile(input.Content!)!;
+                var fileName = ReceiptFileNaming.GetStorageName(upload.FileName, usedNames);
+                usedNames.Add(fileName);
+                newFiles.Add(fileName, upload);
+
+                if (input.Id is null)
+                {
+                    files.Add(create(fileName, upload.Length));
+                    continue;
+                }
+
+                // Under a new name, so the previous content is kept if saving fails
+                var file = existingFiles[input.Id.Value];
+                file.FileName = fileName;
+                file.SizeInBytes = upload.Length;
+                file.CreatedAt = now;
+                file.CreatorId = command.UserId;
+            }
+
+            return Result.Ok();
+        }
+    }
+
+    /// <summary>
+    /// Deletes previous files without an entry. Failures are only logged, as the receipt is saved already.
+    /// </summary>
+    private async Task DeleteUnusedFiles(Receipt receipt, List<string> previousFileNames)
+    {
+        if (previousFileNames.Count == 0)
+            return;
+
+        try
+        {
+            // Another request may have reused the names since the commit
+            await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
+            var receiptId = await context.LockReceipt(receipt.AccountingUnitKey, receipt.FiscalYearKey, receipt.Number,
+                CancellationToken.None);
+            if (receiptId != receipt.Id)
+                return;
+
+            var usedNames = await context.ReceiptFiles
+                .Where(x => x.ReceiptId == receiptId)
+                .Select(x => x.FileName)
+                .Concat(context.ReceiptPositionFiles
+                    .Where(x => x.ReceiptPosition!.ReceiptId == receiptId)
+                    .Select(x => x.FileName))
+                .ToListAsync(CancellationToken.None);
+            manageReceiptFilesTask.Delete(receipt.AccountingUnitKey, receipt.FiscalYearKey, receipt.Number,
+                previousFileNames.Except(usedNames, StringComparer.OrdinalIgnoreCase));
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Deleting unused files of receipt {ReceiptNumber} in fiscal year {FiscalYearKey} " +
+                                       "of accounting unit {AccountingUnitKey} failed",
+                receipt.Number, receipt.FiscalYearKey, receipt.AccountingUnitKey);
+        }
     }
 
     private static Result ValidatePositionIds(UpdateReceiptPosition[]? positions)

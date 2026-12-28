@@ -29,8 +29,10 @@ function receipt(paymentType: PaymentType): Receipt {
 		type: 'Standard',
 		budgetPot: { key: '1.1', name: 'Feste' },
 		correspondent: null,
+		updatedAt: '2027-01-11T10:00:00.123456+00:00',
+		files: [{ id: 3, fileName: 'fsr-dit_2027_A1B_Protokoll.pdf' }],
 		positions: [
-			{ id: 7, description: 'Getränke', comment: null, amount: -15, depositAmount: 4, state: 'Planned' }
+			{ id: 7, description: 'Getränke', comment: null, amount: -15, depositAmount: 4, state: 'Planned', files: [{ id: 5 }, { id: 6 }] }
 		]
 	} as unknown as Receipt;
 }
@@ -127,14 +129,34 @@ test('offers no documents for a new receipt', async () => {
 	await expect.element(paymentOrderButton()).not.toBeInTheDocument();
 });
 
-test('still sends the ids of the positions when saving', async () => {
+test('still sends the ids of the positions and files when saving', async () => {
 	api.PUT.mockResolvedValue({ response: new Response(null, { status: 204 }) });
 	renderForm(receipt('Bank'));
 
 	await page.getByRole('button', { name: 'Speichern' }).click();
 
 	await expect.poll(() => api.PUT.mock.calls.length).toBe(1);
-	expect(api.PUT.mock.calls[0][1].body.positions).toEqual([
-		{ id: 7, description: 'Getränke', comment: null, amount: -15, depositAmount: 4, state: 'Planned' }
+	const { data } = api.PUT.mock.calls[0][1].body;
+	expect(data.positions).toEqual([
+		{
+			id: 7,
+			description: 'Getränke',
+			comment: null,
+			amount: -15,
+			depositAmount: 4,
+			state: 'Planned',
+			files: [{ id: 5 }, { id: 6 }]
+		}
 	]);
+	expect(data.files).toEqual([{ id: 3 }]);
+	expect(data.updatedAt).toBe('2027-01-11T10:00:00.123456+00:00');
+});
+
+test('tells that the receipt was changed by someone else', async () => {
+	api.PUT.mockResolvedValue({ response: new Response(null, { status: 409 }) });
+	renderForm(receipt('Bank'));
+
+	await page.getByRole('button', { name: 'Speichern' }).click();
+
+	await expect.poll(() => (toast.error as Mock).mock.calls[0]?.[0]).toContain('inzwischen von jemand anderem geändert');
 });

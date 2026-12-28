@@ -61,4 +61,6 @@ public record Receipt
     public FiscalYear? FiscalYear { get; init; }
 
     public List<ReceiptPosition>? Positions { get; init; }
+
+    public List<ReceiptFile>? Files { get; init; }
 }

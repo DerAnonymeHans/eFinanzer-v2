@@ -36,8 +36,12 @@ public record GetReceiptDto
     public required bool NeedsApproval { get; init; }
     public required ReceiptBudgetPotDto BudgetPot { get; init; }
     public required ReceiptPositionDto[] Positions { get; init; }
+    /// <summary>
+    /// Without the files of the positions
+    /// </summary>
+    public required ReceiptFileDto[] Files { get; init; }
 
-    /// <param name="receipt">With its positions loaded</param>
+    /// <param name="receipt">With its files, its positions and their files loaded</param>
     /// <param name="budgetPotName">See <see cref="ReceiptBudgetPotDto.Name"/></param>
     /// <param name="needsApproval">See <see cref="NeedsApproval"/></param>
     public static GetReceiptDto FromEntity(Receipt receipt, string? budgetPotName, bool needsApproval) => new()
@@ -66,6 +70,11 @@ public record GetReceiptDto
             .OrderBy(x => x.CreatedAt)
             .ThenBy(x => x.Id)
             .Select(ReceiptPositionDto.FromEntity)
+            .ToArray(),
+        Files = receipt.Files!
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .Select(ReceiptFileDto.FromEntity)
             .ToArray(),
     };
 }

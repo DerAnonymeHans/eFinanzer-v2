@@ -23,6 +23,8 @@
 		amount: string;
 		depositAmount: string;
 		state: ReceiptPositionState;
+		/** Not editable here, kept so saving does not delete them */
+		files: Receipt['files'];
 	}
 
 	interface PositionErrors {
@@ -90,6 +92,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import apiClient from '#lib/api/client.js';
 	import { isApiError } from '#lib/api/errors.js';
+	import { toJsonForm } from '#lib/api/form-data.js';
 	import { formatAmountInput, formatMoney, parseAmount } from '#lib/texts/money.js';
 	import { amountColor } from '#lib/components/amount-color.js';
 	import { formatIban, isValidIban, normalizeIban } from '#lib/texts/iban.js';
@@ -130,7 +133,7 @@
 
 	let nextRowKey = 0;
 	function createRow(values?: Partial<PositionRow>): PositionRow {
-		return { rowKey: nextRowKey++, description: '', amount: '', depositAmount: '', state: 'Planned', ...values };
+		return { rowKey: nextRowKey++, description: '', amount: '', depositAmount: '', state: 'Planned', files: [], ...values };
 	}
 
 	let purpose = $state(initialReceipt?.purpose ?? '');
@@ -170,7 +173,8 @@
 						comment: position.comment,
 						amount: formatAmountInput(position.amount),
 						depositAmount: formatAmountInput(position.depositAmount),
-						state: position.state
+						state: position.state,
+						files: position.files
 					})
 				)
 			: []
@@ -352,6 +356,9 @@
 		}
 	}
 
+	/** The API deletes files that are not sent */
+	const keepFiles = (files: Receipt['files']) => files.map((file) => ({ id: Number(file.id) }));
+
 	/** The values of the form as they are sent to the API */
 	function toBody() {
 		const positions = filledPositions.map((row) => ({
@@ -359,7 +366,8 @@
 			comment: row.comment ?? null,
 			amount: parseAmount(row.amount) ?? 0,
 			depositAmount: parseAmount(row.depositAmount) ?? 0,
-			state: row.state
+			state: row.state,
+			files: keepFiles(row.files)
 		}));
 		return {
 			receiptAt,
@@ -379,7 +387,8 @@
 						addressline2: emptyToNull(correspondent.addressline2)
 					}
 				: null,
-			positions
+			positions,
+			files: keepFiles(initialReceipt?.files ?? [])
 		};
 	}
 
@@ -387,19 +396,24 @@
 	const hasUnsavedChanges = $derived(JSON.stringify(toBody()) !== savedBody);
 
 	function send() {
-		const body = toBody();
+		const values = toBody();
 
 		if (initialReceipt) {
 			return apiClient.PUT('/api/manage-receipts/update-receipt', {
 				params: { query: { accountingUnitKey, fiscalYearKey, number: initialReceipt.number } },
 				body: {
-					...body,
-					positions: body.positions.map((position, index) => ({ ...position, id: filledPositions[index].id ?? null }))
-				}
+					data: {
+						...values,
+						updatedAt: initialReceipt.updatedAt,
+						positions: values.positions.map((position, index) => ({ ...position, id: filledPositions[index].id ?? null }))
+					}
+				},
+				bodySerializer: toJsonForm
 			});
 		}
 		return apiClient.POST('/api/manage-receipts/create-receipt', {
-			body: { ...body, accountingUnitKey, fiscalYearKey }
+			body: { data: { ...values, accountingUnitKey, fiscalYearKey } },
+			bodySerializer: toJsonForm
 		});
 	}
 
@@ -427,6 +441,8 @@
 				toast.error(NO_CURRENT_BUDGET_TEXT);
 			} else if (response.status === 404) {
 				toast.error(isEdit ? 'Die Abrechnung oder eine ihrer Positionen existiert nicht mehr' : 'Haushaltsjahr oder Topf existieren nicht mehr');
+			} else if (response.status === 409 && isEdit) {
+				toast.error('Die Abrechnung wurde inzwischen von jemand anderem geändert. Bitte neu öffnen und die Änderungen erneut eintragen');
 			} else if (response.status === 409) {
 				toast.error('Es konnte keine freie Abrechnungsnummer gefunden werden');
 			} else {
