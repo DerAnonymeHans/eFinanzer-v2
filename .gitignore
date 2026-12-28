@@ -1,6 +1,8 @@
 *.key
+# Only for local development, shared on purpose
+!/src/local_dev/keys/*.key
 *.csr
-/Shiboleth-Tests/Keys
+/Keys
 /src/eFinanzer/Web/obj
 /src/eFinanzer/Web/bin
 /src/eFinanzer/Web/storage

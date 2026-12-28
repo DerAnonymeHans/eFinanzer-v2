@@ -65,29 +65,7 @@ Using your newly created user you can login in the login screen when opening the
   - Duplicate the ``appsettings.TEMPLATE.secrets.json`` file and name it to `appsettings.Development.secrets.json`
   - Set the correct database connection string. By default, the connection string in already set string is correct. If you changed the port, update it here.
   - Set the correct keycloak client secret. Open the keycloak admin UI (localhost:5532), navigate to the efinanzer realm and to the Clients view. Select the ``efinanzer-backend`` client and click on the `Credentials` tab. View the `Client Secret`. If it is just starts (`*********`) click `Regenerate`. Then copy the secret and paste it in to the secrets file.
-  - Create your own key for signing receipts and paste it into `ReceiptSigning` -> `PrivateKey`. Everything except signing works without it. Run the command in a bash (on Windows in the Git Bash, PowerShell damages the piped binary data):
-    ```bash
-    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A
-    ```
-    - The backend logs a warning that the public key is not configured, which can be ignored locally
-  - Optional, only needed to download signed receipts: create a certificate for sealing PDFs. Run this in a bash in a folder outside of the repository and paste the content of `seal.txt` into `PdfSeal` -> `Certificate`:
-    ```bash
-    cat > seal.cnf <<'EOF'
-    [req]
-    prompt = no
-    distinguished_name = name
-    x509_extensions = extensions
-    [name]
-    O = StuRa HTWK Leipzig
-    CN = eFinanzer
-    [extensions]
-    basicConstraints = critical, CA:FALSE
-    keyUsage = critical, digitalSignature, nonRepudiation
-    subjectKeyIdentifier = hash
-    EOF
-    openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 7300 -config seal.cnf -keyout seal.key -out seal.crt
-    openssl pkcs12 -export -inkey seal.key -in seal.crt -passout pass: | openssl base64 -A > seal.txt
-    ```
+  - Copy the content of `src/local_dev/keys/signing-private.txt` into `ReceiptSigning` -> `PrivateKey` and the content of `src/local_dev/keys/seal.txt` into `PdfSeal` -> `Certificate`. Everything except signing receipts and downloading signed ones works without them. These keys are known to everyone with access to the repository and must never be used in production
 - Run the backend
   - Run ``dotnet run``. If it logs something like `Listening on https://localhost:7128` everything is working
 - Now open the frontend and login. Then open the developer tools. Click on your name in the menu on the bottom left (profile page). Check which errors occur. If Cors errors are logged in the console, see the Potential Problems page. If the backends responds with errors (eg. HTTP 500) everything is working for you.
@@ -113,7 +91,11 @@ Using your newly created user you can login in the login screen when opening the
 
 ### Production key for signing receipts
 
-- Create the private key with the command above and store it as GitHub secret `EFINANZER_RECEIPT_SIGNING_KEY`. Keep a safe copy outside of GitHub, secrets can't be read again.
+- Create the private key in a bash (on Windows in the Git Bash, PowerShell damages the piped binary data), in a folder outside of the repository:
+  ```bash
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A
+  ```
+- Store it as GitHub secret `EFINANZER_RECEIPT_SIGNING_KEY`. Keep a safe copy outside of GitHub, secrets can't be read again.
 - Print its public key and add it to `ReceiptSigning` -> `PublicKeys` in `src/eFinanzer/Web/appsettings.json`:
   ```bash
   echo "<private key>" | openssl base64 -d -A | openssl pkey -inform DER -pubout -outform DER | openssl base64 -A
@@ -125,7 +107,24 @@ Using your newly created user you can login in the login screen when opening the
 
 eFinanzer seals a PDF when it is downloaded (PAdES B-B), so later changes are noticed. The time in the seal is the time of the server. Without a certificate signed documents can't be downloaded and unsigned ones are not sealed.
 
-1. Create the certificate with the commands above. It is valid for 20 years.
+1. Create the certificate in a bash (on Windows in the Git Bash), in a folder outside of the repository. It is valid for 20 years.
+   ```bash
+   cat > seal.cnf <<'EOF'
+   [req]
+   prompt = no
+   distinguished_name = name
+   x509_extensions = extensions
+   [name]
+   O = StuRa HTWK Leipzig
+   CN = eFinanzer
+   [extensions]
+   basicConstraints = critical, CA:FALSE
+   keyUsage = critical, digitalSignature, nonRepudiation
+   subjectKeyIdentifier = hash
+   EOF
+   openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 7300 -config seal.cnf -keyout seal.key -out seal.crt
+   openssl pkcs12 -export -inkey seal.key -in seal.crt -passout pass: | openssl base64 -A > seal.txt
+   ```
 2. Store the content of `seal.txt` as GitHub secret `EFINANZER_PDF_SEAL_CERTIFICATE`.
 3. Keep `seal.key` and `seal.crt` in a safe place outside of GitHub and delete the other copies.
 
