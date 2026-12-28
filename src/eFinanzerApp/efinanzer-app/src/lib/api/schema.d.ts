@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage-receipts/list-receipt-signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListReceiptSignatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage-receipts/list-receipt-templates": {
         parameters: {
             query?: never;
@@ -260,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manage-receipts/sign-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SignReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/manage-receipts/update-receipt": {
         parameters: {
             query?: never;
@@ -286,6 +318,38 @@ export interface paths {
         get?: never;
         put: operations["UpsertReceiptTemplate"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/validate-receipt-document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ValidateReceiptDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/manage-receipts/withdraw-receipt-signature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WithdrawReceiptSignature"];
         delete?: never;
         options?: never;
         head?: never;
@@ -950,6 +1014,27 @@ export interface components {
             /** @enum {string} */
             type: "DeleteReceiptTemplateError";
         };
+        DocumentAlreadySignedError: {
+            /** @enum {unknown} */
+            documentType: "Receipt" | "CashPaymentOrder";
+            userId: string;
+            message?: string;
+            parentError?: {
+                message?: string;
+                parentError?: {
+                    message?: string;
+                    parentError?: {
+                        message?: string;
+                        parentError?: unknown;
+                        type: string;
+                    };
+                    type: string;
+                };
+                type: string;
+            };
+            /** @enum {string} */
+            type: "DocumentAlreadySignedError";
+        };
         Error: {
             message?: string;
             parentError?: null | components["schemas"]["Error"];
@@ -1173,6 +1258,7 @@ export interface components {
             /** Format: double */
             runningDepositAmount: number | string;
             state?: null | components["schemas"]["ReceiptPositionState"];
+            signatureSlots: components["schemas"]["ReceiptListSignatureSlotDto"][];
         };
         GetRoleChangeRequestDto: {
             /** Format: int32 */
@@ -1236,6 +1322,28 @@ export interface components {
             parentError?: null | components["schemas"]["Error"];
             /** @enum {string} */
             type: "InvalidOffsetPaginationError";
+        };
+        InvalidReceiptSignatureError: {
+            /** @enum {unknown} */
+            documentType: "Receipt" | "CashPaymentOrder";
+            signatureType: string;
+            userId: string;
+            message?: string;
+            parentError?: {
+                message?: string;
+                parentError?: {
+                    message?: string;
+                    parentError?: {
+                        message?: string;
+                        parentError?: unknown;
+                        type: string;
+                    };
+                    type: string;
+                };
+                type: string;
+            };
+            /** @enum {string} */
+            type: "InvalidReceiptSignatureError";
         };
         JsonFormOfCreateReceiptRequest: {
             data: components["schemas"]["CreateReceiptRequest"];
@@ -1393,6 +1501,34 @@ export interface components {
         };
         /** @enum {unknown} */
         PaymentType: "Bank" | "Cash";
+        PdfSealConfigurationError: {
+            reason: string;
+            message?: string;
+            parentError?: null | components["schemas"]["Error"];
+            /** @enum {string} */
+            type: "PdfSealConfigurationError";
+        };
+        PdfSealError: {
+            reason: string;
+            message?: string;
+            parentError?: {
+                message?: string;
+                parentError?: {
+                    message?: string;
+                    parentError?: {
+                        message?: string;
+                        parentError?: unknown;
+                        type: string;
+                    };
+                    type: string;
+                };
+                type: string;
+            };
+            /** @enum {string} */
+            type: "PdfSealError";
+        };
+        /** @enum {unknown} */
+        PdfSealProblem: "NotSealed" | "UnknownCertificate" | "Altered" | null;
         PendingRoleChangeRequestAlreadyExistsError: {
             message?: string;
             parentError?: null | components["schemas"]["Error"];
@@ -1442,6 +1578,25 @@ export interface components {
         };
         /** @enum {unknown} */
         ReceiptDocumentType: "Receipt" | "CashPaymentOrder";
+        ReceiptFileAlteredError: {
+            path: string;
+            message?: string;
+            parentError?: {
+                message?: string;
+                parentError?: {
+                    message?: string;
+                    parentError?: {
+                        message?: string;
+                        parentError?: unknown;
+                        type: string;
+                    };
+                    type: string;
+                };
+                type: string;
+            };
+            /** @enum {string} */
+            type: "ReceiptFileAlteredError";
+        };
         ReceiptFileDto: {
             /** Format: int32 */
             id: number | string;
@@ -1456,6 +1611,11 @@ export interface components {
             /** Format: int32 */
             id?: null | number | string;
             content?: null | string;
+        };
+        ReceiptListSignatureSlotDto: {
+            documentType: components["schemas"]["ReceiptDocumentType"];
+            signatureType: string;
+            isSigned: boolean;
         };
         ReceiptNumbersExhaustedError: {
             accountingUnitKey: string;
@@ -1483,6 +1643,34 @@ export interface components {
         };
         /** @enum {unknown} */
         ReceiptPositionState: "Planned" | "Payable" | "Booked";
+        ReceiptSignatureDto: {
+            documentType: components["schemas"]["ReceiptDocumentType"];
+            signatureType: string;
+            userId: string;
+            userName: string;
+            /** Format: date-time */
+            signedAt: string;
+            isValid: boolean;
+        };
+        ReceiptSigningKeyError: {
+            reason: string;
+            message?: string;
+            parentError?: {
+                message?: string;
+                parentError?: {
+                    message?: string;
+                    parentError?: {
+                        message?: string;
+                        parentError?: unknown;
+                        type: string;
+                    };
+                    type: string;
+                };
+                type: string;
+            };
+            /** @enum {string} */
+            type: "ReceiptSigningKeyError";
+        };
         ReceiptTemplateDto: {
             accountingUnitKey: null | string;
             documentType: components["schemas"]["ReceiptDocumentType"];
@@ -1552,6 +1740,33 @@ export interface components {
             parentError: null | components["schemas"]["Error"];
             /** @enum {string} */
             type: "SaveReceiptTemplateError";
+        };
+        SignatureSlotTakenError: {
+            /** @enum {unknown} */
+            documentType: "Receipt" | "CashPaymentOrder";
+            signatureType: string;
+            message?: string;
+            parentError?: {
+                message?: string;
+                parentError?: {
+                    message?: string;
+                    parentError?: {
+                        message?: string;
+                        parentError?: unknown;
+                        type: string;
+                    };
+                    type: string;
+                };
+                type: string;
+            };
+            /** @enum {string} */
+            type: "SignatureSlotTakenError";
+        };
+        SignReceiptRequest: {
+            documentType: components["schemas"]["ReceiptDocumentType"];
+            signatureType: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         /** Format: binary */
         Stream: string;
@@ -1667,6 +1882,16 @@ export interface components {
         UserRoles: {
             userName: string;
             roles: components["schemas"]["AccountingUnitRole"][];
+        };
+        ValidateReceiptDocumentResponse: {
+            isValid: boolean;
+            problem: null | components["schemas"]["PdfSealProblem"];
+            /** Format: date-time */
+            sealedAt: null | string;
+        };
+        WithdrawReceiptSignatureRequest: {
+            documentType: components["schemas"]["ReceiptDocumentType"];
+            signatureType: string;
         };
     };
     responses: never;
@@ -2275,6 +2500,39 @@ export interface operations {
             };
         };
     };
+    ListReceiptSignatures: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptSignatureDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+        };
+    };
     ListReceiptTemplates: {
         parameters: {
             query?: {
@@ -2363,6 +2621,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TypstCompilationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    SignReceipt: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignReceiptRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Internal Server Error */
@@ -2489,6 +2809,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SaveReceiptTemplateError"];
+                };
+            };
+        };
+    };
+    ValidateReceiptDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    document?: components["schemas"]["IFormFile"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidateReceiptDocumentResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidInputError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfSealConfigurationError"];
+                };
+            };
+        };
+    };
+    WithdrawReceiptSignature: {
+        parameters: {
+            query: {
+                accountingUnitKey: string;
+                fiscalYearKey: string;
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawReceiptSignatureRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundError"];
                 };
             };
         };

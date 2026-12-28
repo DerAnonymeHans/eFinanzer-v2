@@ -21,4 +21,10 @@ public record ReceiptSignatureSlot(ReceiptDocumentType DocumentType, string Sign
     /// </summary>
     public static ReceiptSignatureSlot? Find(ReceiptDocumentType documentType, string? signatureType)
         => All.FirstOrDefault(x => x.DocumentType == documentType && x.SignatureType == signatureType);
+
+    /// <summary>
+    /// Slots of the documents a receipt has. Only cash receipts have a cash payment order.
+    /// </summary>
+    public static IEnumerable<ReceiptSignatureSlot> GetFor(PaymentType paymentType)
+        => All.Where(x => x.DocumentType != ReceiptDocumentType.CashPaymentOrder || paymentType == PaymentType.Cash);
 }

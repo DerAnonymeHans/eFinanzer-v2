@@ -73,6 +73,10 @@ public class GetReceiptsTask(
                     : x.Positions!.Any(p => p.State == ReceiptPositionState.Payable) ? ReceiptPositionState.Payable
                     : x.Positions!.Any() ? ReceiptPositionState.Booked
                     : null,
+                SignedSlots = context.ReceiptSignatures
+                    .Where(s => s.ReceiptId == x.Id && s.RevokedAt == null)
+                    .Select(s => new SignedSlot(s.DocumentType, s.SignatureType))
+                    .ToList(),
             })
             .OrderByDescending(x => x.ReceiptAt)
             .ThenByDescending(x => x.CreatedAt)
@@ -111,6 +115,14 @@ public class GetReceiptsTask(
             RunningBankAmount = runningTotals.GetValueOrDefault(x.Number)?.RunningBankAmount ?? 0,
             RunningCashAmount = runningTotals.GetValueOrDefault(x.Number)?.RunningCashAmount ?? 0,
             RunningDepositAmount = runningTotals.GetValueOrDefault(x.Number)?.RunningDepositAmount ?? 0,
+            SignatureSlots = ReceiptSignatureSlot.GetFor(x.PaymentType)
+                .Select(slot => new ReceiptListSignatureSlotDto
+                {
+                    DocumentType = slot.DocumentType,
+                    SignatureType = slot.SignatureType,
+                    IsSigned = x.SignedSlots.Contains(new SignedSlot(slot.DocumentType, slot.SignatureType)),
+                })
+                .ToArray(),
         });
     }
 
@@ -307,5 +319,8 @@ public class GetReceiptsTask(
         public required decimal TotalAmount { get; init; }
         public required decimal TotalDepositAmount { get; init; }
         public ReceiptPositionState? State { get; init; }
+        public required List<SignedSlot> SignedSlots { get; init; }
     }
+
+    private record SignedSlot(ReceiptDocumentType DocumentType, string SignatureType);
 }

@@ -116,6 +116,7 @@
 	import PositionInvoice from './PositionInvoice.svelte';
 	import ReceiptDocumentButton from './ReceiptDocumentButton.svelte';
 	import ReceiptFilesSection from './ReceiptFilesSection.svelte';
+	import ReceiptSignaturesSection from './ReceiptSignaturesSection.svelte';
 	import {
 		downloadReceiptFile,
 		getDownloadNames,
@@ -135,6 +136,8 @@
 		budgetPotGroups: PotGroup[];
 		/** Called after the receipt was saved, with its number */
 		onSaved: (number: string) => void;
+		/** Called after the receipt was signed or a signature withdrawn */
+		onSignaturesChanged?: () => void;
 		/** The file shown next to the form */
 		viewedFile?: ViewedFile;
 	}
@@ -145,6 +148,7 @@
 		receipt,
 		budgetPotGroups,
 		onSaved,
+		onSignaturesChanged,
 		viewedFile = $bindable()
 	}: Props = $props();
 
@@ -918,6 +922,16 @@
 			onAdd={(selected) => files.push(...createFormFiles(selected))}
 			onRemove={(file) => (files = files.filter(({ key }) => key !== file.key))}
 		/>
+
+		{#if initialReceipt}
+			<ReceiptSignaturesSection
+				{accountingUnitKey}
+				{fiscalYearKey}
+				receipt={initialReceipt}
+				{hasUnsavedChanges}
+				onChanged={onSignaturesChanged}
+			/>
+		{/if}
 	</div>
 
 	<footer class="flex flex-wrap items-center gap-2 border-t px-6 py-4">

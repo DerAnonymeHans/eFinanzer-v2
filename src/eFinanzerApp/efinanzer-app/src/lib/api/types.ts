@@ -25,6 +25,7 @@ export type ReceiptPositionState = Schemas['ReceiptPositionState'];
 export type PaymentType = Schemas['PaymentType'];
 export type ReceiptType = Schemas['ReceiptType'];
 export type ReceiptDocumentType = Schemas['ReceiptDocumentType'];
+export type ReceiptSignature = Schemas['ReceiptSignatureDto'];
 export type ReceiptCorrespondentSuggestion = Schemas['GetReceiptCorrespondentDto'];
 export type FiscalYearTotalAmounts = Schemas['GetFiscalYearTotalAmountsDto'];
 export type TotalAmountsByState = Schemas['TotalAmountsByStateDto'];
