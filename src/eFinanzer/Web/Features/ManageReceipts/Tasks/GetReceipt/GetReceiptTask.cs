@@ -21,10 +21,7 @@ public class GetReceiptTask(
     {
         number = ReceiptValidation.NormalizeNumber(number);
         var receipt = await context.Receipts
-            .Include(x => x.Files)
-            .Include(x => x.Positions!)
-            .ThenInclude(x => x.Files)
-            .AsSplitQuery()
+            .IncludePositionsAndFiles()
             .FirstOrDefaultAsync(x => x.AccountingUnitKey == accountingUnitKey &&
                                       x.FiscalYearKey == fiscalYearKey &&
                                       x.Number == number, ct);

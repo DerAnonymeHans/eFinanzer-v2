@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Models;
 using eFinanzer.Common.Results;
@@ -10,6 +11,7 @@ using eFinanzer.Features.ManageReceipts.Tasks.GetReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipt.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles.Errors;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptSignatures;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
@@ -107,7 +109,9 @@ public class ManageReceiptFilesTaskTests(DatabaseFixture database) : DatabaseTes
         var time = new FixedTimeProvider();
         var filesTask = new ManageReceiptFilesTask(context, storage ?? TestFiles.CreateFileStorageTask(_storage.Path),
             NullLogger<ManageReceiptFilesTask>.Instance);
-        return await new UpdateReceiptTask(context, filesTask, time, NullLogger<UpdateReceiptTask>.Instance)
+        var signaturesTask = new ManageReceiptSignaturesTask(context, filesTask, TestReceiptSigner.Create(), time,
+            NullLogger<ManageReceiptSignaturesTask>.Instance);
+        return await new UpdateReceiptTask(context, filesTask, signaturesTask, time, NullLogger<UpdateReceiptTask>.Instance)
             .Update(command, CancellationToken.None);
     }
 
@@ -470,6 +474,10 @@ public class ManageReceiptFilesTaskTests(DatabaseFixture database) : DatabaseTes
         Assert.Equal(expected, Directory.GetFiles(GetFolder(number)).Select(x => Path.GetFileName(x)!).Order(StringComparer.Ordinal));
         Assert.Equal(expected[0], (await Context.ReceiptFiles.SingleAsync(TestContext.Current.CancellationToken)).FileName);
         Assert.Equal(expected[1], (await Context.ReceiptPositionFiles.SingleAsync(TestContext.Current.CancellationToken)).FileName);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Pdf)),
+            (await Context.ReceiptFiles.SingleAsync(TestContext.Current.CancellationToken)).Sha256);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(OtherPdf)),
+            (await Context.ReceiptPositionFiles.SingleAsync(TestContext.Current.CancellationToken)).Sha256);
         Assert.Equal(Pdf, await File.ReadAllBytesAsync(Path.Combine(GetFolder(number), expected[0]), TestContext.Current.CancellationToken));
         Assert.Equal(OtherPdf, await File.ReadAllBytesAsync(Path.Combine(GetFolder(number), expected[1]), TestContext.Current.CancellationToken));
     }

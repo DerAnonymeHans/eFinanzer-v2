@@ -4,6 +4,7 @@ using eFinanzer.Features.ManageReceipts.Tasks.GetReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceiptCorrespondents;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptSignatures;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -24,6 +25,12 @@ public static class RegistrationExtensions
         services.AddScoped<IDeleteReceiptTask, DeleteReceiptTask>();
         services.AddScoped<IManageReceiptFilesTask, ManageReceiptFilesTask>();
         services.AddScoped<IManageReceiptTemplatesTask, ManageReceiptTemplatesTask>();
+        services.AddScoped<IManageReceiptSignaturesTask, ManageReceiptSignaturesTask>();
+
+        // Not validated on start, so the app still runs without a key until a receipt is signed
+        services.AddOptions<ReceiptSigningOptions>()
+            .BindConfiguration(ReceiptSigningOptions.SectionName);
+        services.AddSingleton<IReceiptSigner, ReceiptSigner>();
 
         return services;
     }

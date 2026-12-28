@@ -67,7 +67,7 @@ public record ReceiptDocumentUserDto
     public static ReceiptDocumentUserDto FromClaims(ClaimsPrincipal user) => new()
     {
         Username = user.GetUsername(),
-        Name = user.FindFirst("name")?.Value,
+        Name = user.FindFirst(UserClaims.NameClaimType)?.Value,
         GivenName = user.FindFirst("given_name")?.Value,
         FamilyName = user.FindFirst("family_name")?.Value,
         Email = user.FindFirst("email")?.Value,

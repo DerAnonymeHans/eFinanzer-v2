@@ -174,7 +174,7 @@ jobs:
           scp -r src/deploy/* "deploy:$TARGET/"
 
           echo "--- checking required secrets are present"
-          for v in EFINANZER_DB_USER EFINANZER_DB_PASSWORD KEYCLOAK_DB_USER KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_USER KEYCLOAK_ADMIN_PASSWORD EFINANZER_KEYCLOAK_CLIENT_SECRET; do
+          for v in EFINANZER_DB_USER EFINANZER_DB_PASSWORD KEYCLOAK_DB_USER KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_USER KEYCLOAK_ADMIN_PASSWORD EFINANZER_KEYCLOAK_CLIENT_SECRET EFINANZER_RECEIPT_SIGNING_KEY; do
             if [ -z "${!v}" ]; then
               echo "::error::$v resolved to an empty string - check that the secret exists and is visible to this job"
               exit 1
@@ -190,6 +190,7 @@ jobs:
             "KEYCLOAK_ADMIN_USER=$KEYCLOAK_ADMIN_USER" \
             "KEYCLOAK_ADMIN_PASSWORD=$KEYCLOAK_ADMIN_PASSWORD" \
             "EFINANZER_KEYCLOAK_CLIENT_SECRET=$EFINANZER_KEYCLOAK_CLIENT_SECRET" \
+            "EFINANZER_RECEIPT_SIGNING_KEY=$EFINANZER_RECEIPT_SIGNING_KEY" \
             | ssh deploy "umask 077; cat > $TARGET/.env"
 
           echo "--- pulling and starting containers"
@@ -209,6 +210,7 @@ jobs:
           KEYCLOAK_ADMIN_USER: ${{ secrets.KEYCLOAK_ADMIN_USER }}
           KEYCLOAK_ADMIN_PASSWORD: ${{ secrets.KEYCLOAK_ADMIN_PASSWORD }}
           EFINANZER_KEYCLOAK_CLIENT_SECRET: ${{ secrets.EFINANZER_KEYCLOAK_CLIENT_SECRET }}
+          EFINANZER_RECEIPT_SIGNING_KEY: ${{ secrets.EFINANZER_RECEIPT_SIGNING_KEY }}
 
       - name: Close SSH master connection
         if: always()

@@ -50,13 +50,13 @@ public class DeleteReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         foreach (var receipt in receipts)
         {
             var fileName = $"fsr_{receipt.FiscalYearKey}_A1B_scan.pdf";
-            Context.ReceiptFiles.Add(new ReceiptFile { ReceiptId = receipt.Id, FileName = fileName, SizeInBytes = 1, CreatorId = "carol" });
+            Context.ReceiptFiles.Add(new ReceiptFile { ReceiptId = receipt.Id, FileName = fileName, SizeInBytes = 1, Sha256 = "", CreatorId = "carol" });
             Assert.True((await storage.Save($"accounting-units/fsr/fiscal-years/{receipt.FiscalYearKey}/A1B/{fileName}",
                 new MemoryStream([1]), CancellationToken.None)).IsSuccess);
         }
         Context.ReceiptPositionFiles.Add(new ReceiptPositionFile
         {
-            ReceiptPositionId = receipts[0].Positions![0].Id, FileName = "b.pdf", SizeInBytes = 1, CreatorId = "carol",
+            ReceiptPositionId = receipts[0].Positions![0].Id, FileName = "b.pdf", SizeInBytes = 1, Sha256 = "", CreatorId = "carol",
         });
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 

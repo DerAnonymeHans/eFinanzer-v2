@@ -3,6 +3,7 @@ using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptSignatures;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
 using eFinanzer.Tests.Infrastructure;
@@ -26,9 +27,12 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         get
         {
             var context = Database.CreateContext();
-            return new UpdateReceiptTask(context, new ManageReceiptFilesTask(context, TestFiles.CreateFileStorageTask(_storage.Path),
-                NullLogger<ManageReceiptFilesTask>.Instance),
-                new FixedTimeProvider(), NullLogger<UpdateReceiptTask>.Instance);
+            var time = new FixedTimeProvider();
+            var filesTask = new ManageReceiptFilesTask(context, TestFiles.CreateFileStorageTask(_storage.Path),
+                NullLogger<ManageReceiptFilesTask>.Instance);
+            var signaturesTask = new ManageReceiptSignaturesTask(context, filesTask, TestReceiptSigner.Create(), time,
+                NullLogger<ManageReceiptSignaturesTask>.Instance);
+            return new UpdateReceiptTask(context, filesTask, signaturesTask, time, NullLogger<UpdateReceiptTask>.Instance);
         }
     }
 

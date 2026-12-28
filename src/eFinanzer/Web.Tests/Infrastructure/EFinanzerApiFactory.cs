@@ -30,6 +30,7 @@ public class EFinanzerApiFactory(DatabaseFixture database) : WebApplicationFacto
     {
         builder.UseSetting("ConnectionStrings:Database", database.ConnectionString);
         builder.UseSetting("FileStorage:BasePath", FileStorage.Path);
+        builder.UseSetting("ReceiptSigning:PrivateKey", TestReceiptSigner.PrivateKey);
 
         builder.ConfigureTestServices(services =>
         {

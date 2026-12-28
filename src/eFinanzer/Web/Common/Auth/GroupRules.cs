@@ -68,6 +68,15 @@ public static class GroupRules
     ];
 
 
+    /// <summary>
+    /// Signatures are personal, so administration roles alone are not enough
+    /// </summary>
+    public static IReadOnlyList<string> GetSignReceiptGroups(string accountingUnitKey, ReceiptSignatureSlot slot) =>
+    [
+        .. slot.Roles.Select(role => KeycloakGroups.GetAccountingUnitRoleGroup(accountingUnitKey, role))
+    ];
+
+
     private static readonly string[] ManageDefaultReceiptTemplatesGroups =
     [
         KeycloakGroups.GetAdministrationRoleGroup(AdministrationRole.FinanceAdministrator),

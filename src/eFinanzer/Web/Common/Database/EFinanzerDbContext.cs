@@ -24,6 +24,8 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
 
     public DbSet<ReceiptPositionFile> ReceiptPositionFiles => Set<ReceiptPositionFile>();
 
+    public DbSet<ReceiptSignature> ReceiptSignatures => Set<ReceiptSignature>();
+
     public DbSet<RoleChangeRequest> RoleChangeRequests => Set<RoleChangeRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -151,6 +153,22 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
         modelBuilder.Entity<Receipt>(entity =>
         {
             entity.ComplexProperty(r => r.Correspondent, correspondent => correspondent.ToJson());
+        });
+
+        modelBuilder.Entity<ReceiptSignature>(entity =>
+        {
+            const string isActive = $"\"{nameof(ReceiptSignature.RevokedAt)}\" IS NULL";
+
+            entity
+                .HasOne(s => s.Receipt)
+                .WithMany()
+                .HasForeignKey(s => s.ReceiptId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(s => new { s.ReceiptId, s.DocumentType, s.SignatureType }).IsUnique().HasFilter(isActive);
+
+            // Every signature of a document needs another user
+            entity.HasIndex(s => new { s.ReceiptId, s.DocumentType, s.UserId }).IsUnique().HasFilter(isActive);
         });
     }
 }

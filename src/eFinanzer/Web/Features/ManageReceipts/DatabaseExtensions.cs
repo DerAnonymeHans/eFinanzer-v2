@@ -1,4 +1,5 @@
 using eFinanzer.Common.Database;
+using eFinanzer.Common.Database.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace eFinanzer.Features.ManageReceipts;
@@ -20,4 +21,10 @@ public static class DatabaseExtensions
             .ToListAsync(ct);
         return ids.Count == 0 ? null : ids[0];
     }
+
+    public static IQueryable<Receipt> IncludePositionsAndFiles(this IQueryable<Receipt> receipts) => receipts
+        .Include(x => x.Files)
+        .Include(x => x.Positions!)
+        .ThenInclude(x => x.Files)
+        .AsSplitQuery();
 }

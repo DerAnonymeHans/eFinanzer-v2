@@ -3,6 +3,7 @@ using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptSignatures;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ public interface IUpdateReceiptTask
 public class UpdateReceiptTask(
     EFinanzerDbContext context,
     IManageReceiptFilesTask manageReceiptFilesTask,
+    IManageReceiptSignaturesTask manageReceiptSignaturesTask,
     TimeProvider timeProvider,
     ILogger<UpdateReceiptTask> logger
     ) : IUpdateReceiptTask
@@ -43,16 +45,14 @@ public class UpdateReceiptTask(
             return failedValidation;
 
         var number = ReceiptValidation.NormalizeNumber(command.Number);
+        var uploadHashes = await manageReceiptFilesTask.ComputeHashes(command.Uploads, ct);
 
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await context.LockReceipt(command.AccountingUnitKey, command.FiscalYearKey, number, ct);
 
         var receipt = await context.Receipts
             .AsTracking()
-            .Include(x => x.Files)
-            .Include(x => x.Positions!)
-            .ThenInclude(x => x.Files)
-            .AsSplitQuery()
+            .IncludePositionsAndFiles()
             .FirstOrDefaultAsync(x => x.AccountingUnitKey == command.AccountingUnitKey &&
                                       x.FiscalYearKey == command.FiscalYearKey &&
                                       x.Number == number, ct);
@@ -79,6 +79,7 @@ public class UpdateReceiptTask(
             return new NotFoundError(nameof(ReceiptPosition), unknownPositionId.Value.ToString());
 
         var now = timeProvider.GetUtcNow();
+        var previousDataHash = manageReceiptSignaturesTask.ComputeDataHash(receipt);
 
         receipt.ReceiptAt = command.ReceiptAt;
         receipt.BookedAt = command.BookedAt;
@@ -133,12 +134,13 @@ public class UpdateReceiptTask(
                 positionEntry.Property(x => x.UpdatedAt).CurrentValue = now;
         }
 
-        var newFilesResult = UpdateFiles(receipt, command, positionFiles, previousFileNames, now);
+        var newFilesResult = UpdateFiles(receipt, command, uploadHashes, positionFiles, previousFileNames, now);
         if (newFilesResult.IsError)
             return newFilesResult.Error;
 
         context.ReceiptPositions.RemoveRange(removedPositions);
         await context.SaveChangesAsync(ct);
+        var revokedSignatures = await RevokeSignaturesIfChanged(receipt.Id, previousDataHash, command.UserId, now, ct);
 
         var storeResult = await manageReceiptFilesTask.Store(command.AccountingUnitKey, command.FiscalYearKey, number,
             newFilesResult.Value, ct);
@@ -152,24 +154,50 @@ public class UpdateReceiptTask(
 
         logger.LogInformation("Updated receipt {ReceiptNumber} in fiscal year {FiscalYearKey} of accounting unit {AccountingUnitKey}",
             number, command.FiscalYearKey, command.AccountingUnitKey);
+        if (revokedSignatures > 0)
+            logger.LogInformation("The update by {UserId} revoked {SignatureCount} signatures of receipt {ReceiptNumber} in fiscal " +
+                                  "year {FiscalYearKey} of accounting unit {AccountingUnitKey}",
+                command.UserId, revokedSignatures, number, command.FiscalYearKey, command.AccountingUnitKey);
         return Result.Ok();
+    }
+
+    /// <summary>
+    /// Revokes the active signatures of all documents if the signed data changed. Returns their number.
+    /// </summary>
+    private async Task<int> RevokeSignaturesIfChanged(int receiptId, string previousDataHash, string userId,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        // Loaded again, so the hash is calculated from the same data as when verifying signatures
+        var saved = await context.Receipts
+            .AsNoTracking()
+            .IncludePositionsAndFiles()
+            .FirstAsync(x => x.Id == receiptId, ct);
+        if (manageReceiptSignaturesTask.ComputeDataHash(saved) == previousDataHash)
+            return 0;
+
+        return await context.ReceiptSignatures
+            .Where(x => x.ReceiptId == receiptId && x.RevokedAt == null)
+            .ExecuteUpdateAsync(x => x
+                .SetProperty(s => s.RevokedAt, now)
+                .SetProperty(s => s.RevokedBy, userId), ct);
     }
 
     /// <summary>
     /// Updates the file entries of the receipt and its positions. Returns the files to store by their names.
     /// </summary>
     private static Result<Dictionary<string, IFormFile>> UpdateFiles(Receipt receipt, UpdateReceiptCommand command,
-        List<(ReceiptPosition Position, ReceiptFileInput[] Files)> positionFiles, List<string> previousFileNames,
-        DateTimeOffset now)
+        Dictionary<IFormFile, string> uploadHashes, List<(ReceiptPosition Position, ReceiptFileInput[] Files)> positionFiles,
+        List<string> previousFileNames, DateTimeOffset now)
     {
         var newFiles = new Dictionary<string, IFormFile>();
         var usedNames = previousFileNames.ToList();
 
-        var receiptResult = UpdateList(receipt.Files!, command.Files, (fileName, size) => new ReceiptFile
+        var receiptResult = UpdateList(receipt.Files!, command.Files, (fileName, upload) => new ReceiptFile
         {
             ReceiptId = receipt.Id,
             FileName = fileName,
-            SizeInBytes = size,
+            SizeInBytes = upload.Length,
+            Sha256 = uploadHashes[upload],
             CreatedAt = now,
             CreatorId = command.UserId,
         });
@@ -178,11 +206,12 @@ public class UpdateReceiptTask(
 
         foreach (var (position, files) in positionFiles)
         {
-            var positionResult = UpdateList(position.Files!, files, (fileName, size) => new ReceiptPositionFile
+            var positionResult = UpdateList(position.Files!, files, (fileName, upload) => new ReceiptPositionFile
             {
                 ReceiptPositionId = position.Id,
                 FileName = fileName,
-                SizeInBytes = size,
+                SizeInBytes = upload.Length,
+                Sha256 = uploadHashes[upload],
                 CreatedAt = now,
                 CreatorId = command.UserId,
             });
@@ -192,7 +221,7 @@ public class UpdateReceiptTask(
 
         return newFiles;
 
-        Result UpdateList<TFile>(List<TFile> files, ReceiptFileInput[] inputs, Func<string, long, TFile> create)
+        Result UpdateList<TFile>(List<TFile> files, ReceiptFileInput[] inputs, Func<string, IFormFile, TFile> create)
             where TFile : IStoredFile
         {
             var existingFiles = files.ToDictionary(x => x.Id);
@@ -214,7 +243,7 @@ public class UpdateReceiptTask(
 
                 if (input.Id is null)
                 {
-                    files.Add(create(fileName, upload.Length));
+                    files.Add(create(fileName, upload));
                     continue;
                 }
 
@@ -222,6 +251,7 @@ public class UpdateReceiptTask(
                 var file = existingFiles[input.Id.Value];
                 file.FileName = fileName;
                 file.SizeInBytes = upload.Length;
+                file.Sha256 = uploadHashes[upload];
                 file.CreatedAt = now;
                 file.CreatorId = command.UserId;
             }

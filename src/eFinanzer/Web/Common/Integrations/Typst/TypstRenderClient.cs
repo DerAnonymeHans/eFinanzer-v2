@@ -36,6 +36,7 @@ public sealed class TypstRenderClient(IOptions<TypstOptions> options, ILogger<Ty
     : ITypstRenderClient, IDisposable
 {
     public const string JsonInputKey = "jsonInput";
+    public const string ReceiptSigningKeySetting = "ReceiptSigning:PrivateKey";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -84,6 +85,7 @@ public sealed class TypstRenderClient(IOptions<TypstOptions> options, ILogger<Ty
         ];
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
+        RemoveSigningKey(startInfo.Environment);
 
         Process process;
         try
@@ -138,6 +140,19 @@ public sealed class TypstRenderClient(IOptions<TypstOptions> options, ILogger<Ty
 
             return pdf.ToArray();
         }
+    }
+
+    /// <summary>
+    /// Child processes inherit the environment, but Typst must not know the receipt signing key
+    /// </summary>
+    public static void RemoveSigningKey(IDictionary<string, string?> environment)
+    {
+        // .NET reads configuration from the environment with any casing and either separator
+        var names = environment.Keys
+            .Where(x => x.Replace("__", ":").Equals(ReceiptSigningKeySetting, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var name in names)
+            environment.Remove(name);
     }
 
     private void TryKill(Process process)
