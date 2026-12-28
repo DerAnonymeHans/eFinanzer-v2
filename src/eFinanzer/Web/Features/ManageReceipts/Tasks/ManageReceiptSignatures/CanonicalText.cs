@@ -36,7 +36,10 @@ public class CanonicalText
     /// In UTC with microseconds, the precision of PostgreSQL
     /// </summary>
     public CanonicalText Add(string name, DateTimeOffset value)
-        => Add(name, value.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.ffffffZ", CultureInfo.InvariantCulture));
+        => Add(name, Format(value));
+
+    public static string Format(DateTimeOffset value)
+        => value.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.ffffffZ", CultureInfo.InvariantCulture);
 
     public byte[] ToBytes() => Encoding.UTF8.GetBytes(_text.ToString());
 }

@@ -1,5 +1,6 @@
 using eFinanzer.Common.Integrations.Keycloak.Clients.UserClient;
 using eFinanzer.Common.Integrations.Keycloak.Constants;
+using eFinanzer.Common.Integrations.PdfSeal;
 using eFinanzer.Common.Integrations.Typst;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -42,6 +43,9 @@ public class EFinanzerApiFactory(DatabaseFixture database) : WebApplicationFacto
 
             services.RemoveAll<ITypstRenderClient>();
             services.AddSingleton(TypstRenderClient);
+
+            // The secrets file of the developer may contain a certificate
+            services.PostConfigure<PdfSealOptions>(x => (x.Certificate, x.FormerCertificates) = (null, []));
         });
     }
 

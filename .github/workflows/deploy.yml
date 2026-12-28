@@ -180,6 +180,9 @@ jobs:
               exit 1
             fi
           done
+          if [ -z "$EFINANZER_PDF_SEAL_CERTIFICATE" ]; then
+            echo "::warning::EFINANZER_PDF_SEAL_CERTIFICATE is not set, signed documents can't be downloaded"
+          fi
 
           echo "--- writing .env"
           printf '%s\n' \
@@ -191,6 +194,7 @@ jobs:
             "KEYCLOAK_ADMIN_PASSWORD=$KEYCLOAK_ADMIN_PASSWORD" \
             "EFINANZER_KEYCLOAK_CLIENT_SECRET=$EFINANZER_KEYCLOAK_CLIENT_SECRET" \
             "EFINANZER_RECEIPT_SIGNING_KEY=$EFINANZER_RECEIPT_SIGNING_KEY" \
+            "EFINANZER_PDF_SEAL_CERTIFICATE=$EFINANZER_PDF_SEAL_CERTIFICATE" \
             | ssh deploy "umask 077; cat > $TARGET/.env"
 
           echo "--- pulling and starting containers"
@@ -211,6 +215,7 @@ jobs:
           KEYCLOAK_ADMIN_PASSWORD: ${{ secrets.KEYCLOAK_ADMIN_PASSWORD }}
           EFINANZER_KEYCLOAK_CLIENT_SECRET: ${{ secrets.EFINANZER_KEYCLOAK_CLIENT_SECRET }}
           EFINANZER_RECEIPT_SIGNING_KEY: ${{ secrets.EFINANZER_RECEIPT_SIGNING_KEY }}
+          EFINANZER_PDF_SEAL_CERTIFICATE: ${{ secrets.EFINANZER_PDF_SEAL_CERTIFICATE }}
 
       - name: Close SSH master connection
         if: always()

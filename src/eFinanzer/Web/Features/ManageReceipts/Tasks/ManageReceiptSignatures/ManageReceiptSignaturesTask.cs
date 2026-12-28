@@ -33,6 +33,13 @@ public interface IManageReceiptSignaturesTask
     /// </summary>
     /// <param name="receipt">With its files, its positions and their files loaded</param>
     string ComputeDataHash(Receipt receipt);
+
+    /// <summary>
+    /// False if the signature or the receipt was altered outside of eFinanzer, or the signing key is unknown. Both have
+    /// to be loaded from the same snapshot of the database.
+    /// </summary>
+    /// <param name="receipt">With its files, its positions and their files loaded</param>
+    bool IsValid(ReceiptSignature signature, Receipt receipt);
 }
 
 public class ManageReceiptSignaturesTask(
@@ -155,21 +162,22 @@ public class ManageReceiptSignaturesTask(
 
     public string ComputeDataHash(Receipt receipt) => ReceiptDataHash.Compute(receipt);
 
-    private ReceiptSignatureDto ToDto(ReceiptSignature signature, Receipt receipt)
+    public bool IsValid(ReceiptSignature signature, Receipt receipt)
     {
         var isValid = receiptSigner.Verify(signature) &&
                       ReceiptDataHash.Compute(receipt, signature.HashVersion) == signature.DataHash;
         if (!isValid)
             logger.LogWarning("Signature {SignatureId} of receipt {ReceiptNumber} is invalid", signature.Id, receipt.Number);
-
-        return new ReceiptSignatureDto
-        {
-            DocumentType = signature.DocumentType,
-            SignatureType = signature.SignatureType,
-            UserId = signature.UserId,
-            UserName = signature.UserName,
-            SignedAt = signature.SignedAt,
-            IsValid = isValid,
-        };
+        return isValid;
     }
+
+    private ReceiptSignatureDto ToDto(ReceiptSignature signature, Receipt receipt) => new()
+    {
+        DocumentType = signature.DocumentType,
+        SignatureType = signature.SignatureType,
+        UserId = signature.UserId,
+        UserName = signature.UserName,
+        SignedAt = signature.SignedAt,
+        IsValid = IsValid(signature, receipt),
+    };
 }

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
 namespace eFinanzer.Common.Integrations.Typst;
 
 public static class RegistrationExtensions
@@ -9,6 +11,7 @@ public static class RegistrationExtensions
             .BindConfiguration(TypstOptions.SectionName)
             .ValidateDataAnnotations();
 
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ITypstRenderClient, TypstRenderClient>();
 
         return services;
