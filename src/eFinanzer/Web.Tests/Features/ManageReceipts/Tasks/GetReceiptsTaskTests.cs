@@ -6,7 +6,12 @@ using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipts.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptSignatures;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptSignatures.Models;
 using eFinanzer.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
 
 namespace eFinanzer.Tests.Features.ManageReceipts.Tasks;
@@ -18,7 +23,20 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
     private BudgetPots _budgetPots = null!;
     private const string OtherBudgetPotKey = "P2";
 
+    private readonly TemporaryDirectory _storage = new();
+
     private GetReceiptsTask MyTask => new(Database.CreateContext(), new FixedTimeProvider());
+
+    private ManageReceiptSignaturesTask CreateSignaturesTask(eFinanzer.Common.Database.EFinanzerDbContext context)
+        => new(context,
+            new ManageReceiptFilesTask(context, TestFiles.CreateFileStorageTask(_storage.Path), NullLogger<ManageReceiptFilesTask>.Instance),
+            TestReceiptSigner.Create(), new FixedTimeProvider(), NullLogger<ManageReceiptSignaturesTask>.Instance);
+
+    public override async ValueTask DisposeAsync()
+    {
+        _storage.Dispose();
+        await base.DisposeAsync();
+    }
 
     public override async ValueTask InitializeAsync()
     {
@@ -370,6 +388,69 @@ public class GetReceiptsTaskTests(DatabaseFixture database) : DatabaseTest(datab
         // Assert
         var error = Assert.IsType<InvalidInputError>(result.Error);
         Assert.Equal("States", error.Field);
+    }
+
+    private async Task Sign(string number, string userId, string signatureType,
+        ReceiptDocumentType documentType = ReceiptDocumentType.Receipt)
+    {
+        await using var context = Database.CreateContext();
+        var receipt = await context.Receipts.SingleAsync(
+            x => x.AccountingUnitKey == "fsr" && x.FiscalYearKey == "2026" && x.Number == number, CancellationToken.None);
+        var result = await CreateSignaturesTask(context).Sign(new SignReceiptCommand
+        {
+            AccountingUnitKey = "fsr",
+            FiscalYearKey = "2026",
+            Number = number,
+            DocumentType = documentType,
+            SignatureType = signatureType,
+            UpdatedAt = receipt.UpdatedAt,
+            UserId = userId,
+            UserName = $"{userId} Test",
+            UserRoles = [AccountingUnitRole.FinanceOfficer],
+        }, CancellationToken.None);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+    }
+
+    private async Task<(ReceiptDocumentType, string, bool)[]> GetSlots(string number)
+    {
+        var result = await MyTask.GetAll("fsr", "2026", new GetReceiptsFilter(), AllItems, CancellationToken.None);
+        return result.Value!.Items.Single(x => x.Number == number).SignatureSlots
+            .Select(x => (x.DocumentType, x.SignatureType, x.IsSigned)).ToArray();
+    }
+
+    [Fact]
+    public async Task GetAll_SignedReceipts_ReturnsSignedAndUnsignedSlots()
+    {
+        // Arrange
+        await Sign("A1A", "carol", ReceiptSignatureSlot.FinanceOfficer);
+        await Sign("A1A", "erin", ReceiptSignatureSlot.SecondFinanceAuthorizedUser);
+        await Sign("B2B", "carol", ReceiptSignatureSlot.FinanceOfficer, ReceiptDocumentType.CashPaymentOrder);
+
+        // Act & Assert
+        Assert.Equal(
+            [
+                (ReceiptDocumentType.Receipt, ReceiptSignatureSlot.FinanceOfficer, true),
+                (ReceiptDocumentType.Receipt, ReceiptSignatureSlot.SecondFinanceAuthorizedUser, true),
+            ], await GetSlots("A1A"));
+        Assert.Equal(
+            [
+                (ReceiptDocumentType.Receipt, ReceiptSignatureSlot.FinanceOfficer, false),
+                (ReceiptDocumentType.Receipt, ReceiptSignatureSlot.SecondFinanceAuthorizedUser, false),
+                (ReceiptDocumentType.CashPaymentOrder, ReceiptSignatureSlot.FinanceOfficer, true),
+            ], await GetSlots("B2B"));
+        Assert.All(await GetSlots("C3C"), x => Assert.False(x.Item3));
+    }
+
+    [Fact]
+    public async Task GetAll_RevokedSignature_SlotIsUnsigned()
+    {
+        // Arrange
+        await Sign("A1A", "carol", ReceiptSignatureSlot.FinanceOfficer);
+        await Context.ReceiptSignatures.ExecuteUpdateAsync(
+            x => x.SetProperty(s => s.RevokedAt, FixedTimeProvider.DefaultNow), TestContext.Current.CancellationToken);
+
+        // Act & Assert
+        Assert.All(await GetSlots("A1A"), x => Assert.False(x.Item3));
     }
 
     [Fact]

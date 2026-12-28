@@ -1,4 +1,5 @@
 using eFinanzer.Common.Database;
+using System.Security.Cryptography;
 using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Common.Tasks.HandleFileStorage;
@@ -23,6 +24,17 @@ public interface IManageReceiptFilesTask
 
     Task<Result<ReceiptFileContent>> Load(string accountingUnitKey, string fiscalYearKey, string number,
         string fileName, CancellationToken ct);
+
+    /// <summary>
+    /// Hashes for <see cref="IStoredFile.Sha256"/>
+    /// </summary>
+    Task<Dictionary<IFormFile, string>> ComputeHashes(IFormFileCollection uploads, CancellationToken ct);
+
+    /// <summary>
+    /// Fails if a file is missing in the storage or differs from its <see cref="IStoredFile.Sha256"/>
+    /// </summary>
+    Task<Result> VerifyHashes(string accountingUnitKey, string fiscalYearKey, string number,
+        IEnumerable<IStoredFile> files, CancellationToken ct);
 
     /// <summary>
     /// Deletes all files of the receipt, but not their entries
@@ -93,7 +105,52 @@ public class ManageReceiptFilesTask(
         if (!exists)
             return new NotFoundError(nameof(ReceiptFile), $"{accountingUnitKey}/{fiscalYearKey}/{number}/{fileName}");
 
-        var path = GetFilePath(accountingUnitKey, fiscalYearKey, number, fileName);
+        var openResult = await Open(GetFilePath(accountingUnitKey, fiscalYearKey, number, fileName), ct);
+        if (openResult.IsError)
+            return openResult.Error;
+
+        return new ReceiptFileContent(openResult.Value,
+            ReceiptFileValidation.ContentTypesByExtension[ReceiptFileValidation.GetExtension(fileName)]);
+    }
+
+    public async Task<Dictionary<IFormFile, string>> ComputeHashes(IFormFileCollection uploads, CancellationToken ct)
+    {
+        var hashes = new Dictionary<IFormFile, string>();
+        foreach (var upload in uploads)
+        {
+            await using var content = upload.OpenReadStream();
+            hashes[upload] = await ComputeHash(content, ct);
+        }
+
+        return hashes;
+    }
+
+    public async Task<Result> VerifyHashes(string accountingUnitKey, string fiscalYearKey, string number,
+        IEnumerable<IStoredFile> files, CancellationToken ct)
+    {
+        foreach (var file in files)
+        {
+            var path = GetFilePath(accountingUnitKey, fiscalYearKey, number, file.FileName);
+            var openResult = await Open(path, ct);
+            if (openResult.IsError)
+                return openResult.Error;
+
+            await using var content = openResult.Value;
+            if (await ComputeHash(content, ct) != file.Sha256)
+            {
+                logger.LogError("The receipt file {FilePath} differs from its hash {Sha256}", path, file.Sha256);
+                return new ReceiptFileAlteredError(path);
+            }
+        }
+
+        return Result.Ok();
+    }
+
+    private static async Task<string> ComputeHash(Stream content, CancellationToken ct)
+        => Convert.ToHexStringLower(await SHA256.HashDataAsync(content, ct));
+
+    private async Task<Result<Stream>> Open(string path, CancellationToken ct)
+    {
         var loadResult = await fileStorageTask.Load(path, ct);
         if (loadResult.IsError)
         {
@@ -101,8 +158,7 @@ public class ManageReceiptFilesTask(
             return new LoadReceiptFileError(path, loadResult.Error);
         }
 
-        return new ReceiptFileContent(loadResult.Value,
-            ReceiptFileValidation.ContentTypesByExtension[ReceiptFileValidation.GetExtension(fileName)]);
+        return loadResult;
     }
 
     public Result DeleteReceiptFolder(string accountingUnitKey, string fiscalYearKey, string number)

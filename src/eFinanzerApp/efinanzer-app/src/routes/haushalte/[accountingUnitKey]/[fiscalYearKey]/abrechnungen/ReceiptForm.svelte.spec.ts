@@ -3,8 +3,8 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { toast } from 'svelte-sonner';
 import apiClient from '#lib/api/client.js';
-import type { PaymentType, Receipt } from '#lib/api/types.js';
-import { ok } from '../../../../../test-utils';
+import type { PaymentType, Receipt, UserAccess } from '#lib/api/types.js';
+import { ok, resetApp } from '../../../../../test-utils';
 import TestTooltipProvider from '../../../../../TestTooltipProvider.svelte';
 import ReceiptForm from './ReceiptForm.svelte';
 
@@ -14,6 +14,7 @@ vi.mock('#lib/api/client.js', () => ({
 const api = apiClient as unknown as Record<'GET' | 'POST' | 'PUT', Mock>;
 
 const RENDER_PATH = '/api/manage-receipts/render-receipt-document';
+const SIGNATURES_PATH = '/api/manage-receipts/list-receipt-signatures';
 
 function receipt(paymentType: PaymentType): Receipt {
 	return {
@@ -58,11 +59,13 @@ let renderResponse: unknown;
 let downloads: string[];
 
 beforeEach(() => {
+	resetApp({ administrationRoles: [], accountingUnits: [] } as unknown as UserAccess);
 	downloads = [];
 	renderResponse = ok(new Blob(['%PDF'], { type: 'application/pdf' }));
-	api.GET.mockImplementation(async (path: string) =>
-		path === RENDER_PATH ? renderResponse : ok({ items: [], totalCount: 0 })
-	);
+	api.GET.mockImplementation(async (path: string) => {
+		if (path === RENDER_PATH) return renderResponse;
+		return ok(path === SIGNATURES_PATH ? [] : { items: [], totalCount: 0 });
+	});
 	vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
 		downloads.push(this.download);
 	});
@@ -131,6 +134,7 @@ test('offers no documents for a new receipt', async () => {
 	await expect.element(page.getByRole('button', { name: 'Erstellen' })).toBeInTheDocument();
 	await expect.element(pdfButton()).not.toBeInTheDocument();
 	await expect.element(paymentOrderButton()).not.toBeInTheDocument();
+	await expect.element(page.getByText('Unterschriften')).not.toBeInTheDocument();
 });
 
 test('still sends the ids of the positions and files when saving', async () => {

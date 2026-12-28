@@ -3,7 +3,7 @@ using eFinanzer.Common.Auth;
 using eFinanzer.Common.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.GetReceipt.Models;
 
-namespace eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates.Models;
+namespace eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptDocuments.Models;
 
 /// <summary>
 /// Input of every receipt template, the same for all <see cref="ReceiptDocumentType"/>s. Passed to Typst as JSON
@@ -30,6 +30,15 @@ public record ReceiptDocumentInput
     /// When the document was rendered
     /// </summary>
     public required DateTimeOffset Now { get; init; }
+
+    // Both are part of the signed content
+    public required int ReceiptId { get; init; }
+    public required ReceiptDocumentType DocumentType { get; init; }
+
+    /// <summary>
+    /// Active signatures of this document, oldest first. Empty if nobody signed it.
+    /// </summary>
+    public required ReceiptDocumentSignatureDto[] Signatures { get; init; }
 }
 
 public record ReceiptDocumentAccountingUnitDto
@@ -67,7 +76,7 @@ public record ReceiptDocumentUserDto
     public static ReceiptDocumentUserDto FromClaims(ClaimsPrincipal user) => new()
     {
         Username = user.GetUsername(),
-        Name = user.FindFirst("name")?.Value,
+        Name = user.FindFirst(UserClaims.NameClaimType)?.Value,
         GivenName = user.FindFirst("given_name")?.Value,
         FamilyName = user.FindFirst("family_name")?.Value,
         Email = user.FindFirst("email")?.Value,

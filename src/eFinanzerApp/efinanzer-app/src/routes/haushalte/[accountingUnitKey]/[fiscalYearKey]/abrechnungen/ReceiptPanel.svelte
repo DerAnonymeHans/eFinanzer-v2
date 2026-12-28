@@ -39,10 +39,20 @@
 		version: number;
 		/** Called after the receipt was saved, with its number */
 		onSaved: (number: string) => void;
+		/** Called after the receipt was signed or a signature withdrawn */
+		onSignaturesChanged?: () => void;
 	}
 
-	let { open = $bindable(), accountingUnitKey, fiscalYearKey, number, budgetPotGroups, version, onSaved }: Props =
-		$props();
+	let {
+		open = $bindable(),
+		accountingUnitKey,
+		fiscalYearKey,
+		number,
+		budgetPotGroups,
+		version,
+		onSaved,
+		onSignaturesChanged
+	}: Props = $props();
 
 	const receiptLoader = useDataLoader(fetchReceipt, 'Abrechnung konnte nicht geladen werden');
 
@@ -116,7 +126,15 @@
 			<PageSpinner />
 		{:else}
 			{#key receipt}
-				<ReceiptForm {accountingUnitKey} {fiscalYearKey} {receipt} {budgetPotGroups} {onSaved} bind:viewedFile />
+				<ReceiptForm
+					{accountingUnitKey}
+					{fiscalYearKey}
+					{receipt}
+					{budgetPotGroups}
+					{onSaved}
+					{onSignaturesChanged}
+					bind:viewedFile
+				/>
 			{/key}
 		{/if}
 	</div>

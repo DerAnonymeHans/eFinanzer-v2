@@ -65,6 +65,7 @@ Using your newly created user you can login in the login screen when opening the
   - Duplicate the ``appsettings.TEMPLATE.secrets.json`` file and name it to `appsettings.Development.secrets.json`
   - Set the correct database connection string. By default, the connection string in already set string is correct. If you changed the port, update it here.
   - Set the correct keycloak client secret. Open the keycloak admin UI (localhost:5532), navigate to the efinanzer realm and to the Clients view. Select the ``efinanzer-backend`` client and click on the `Credentials` tab. View the `Client Secret`. If it is just starts (`*********`) click `Regenerate`. Then copy the secret and paste it in to the secrets file.
+  - Copy the content of `src/local_dev/keys/signing-private.txt` into `ReceiptSigning` -> `PrivateKey` and the content of `src/local_dev/keys/seal.txt` into `PdfSeal` -> `Certificate`. Everything except signing receipts and downloading signed ones works without them. These keys are known to everyone with access to the repository and must never be used in production
 - Run the backend
   - Run ``dotnet run``. If it logs something like `Listening on https://localhost:7128` everything is working
 - Now open the frontend and login. Then open the developer tools. Click on your name in the menu on the bottom left (profile page). Check which errors occur. If Cors errors are logged in the console, see the Potential Problems page. If the backends responds with errors (eg. HTTP 500) everything is working for you.
@@ -86,6 +87,80 @@ Using your newly created user you can login in the login screen when opening the
 - An error like ``set AllowMissingPrunePackageData to TRUE``
   - This will only occur if you have not used the download script from above but instead used another package manager.
   - Should no longer occur as AllowMissingPrunePackageData was set to true in ``Directory.Build.props``
+
+
+### Production key for signing receipts
+
+- Create the private key in a bash (on Windows in the Git Bash, PowerShell damages the piped binary data), in a folder outside of the repository:
+  ```bash
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A
+  ```
+- Store it as GitHub secret `EFINANZER_RECEIPT_SIGNING_KEY`. Keep a safe copy outside of GitHub, secrets can't be read again.
+- Print its public key and add it to `ReceiptSigning` -> `PublicKeys` in `src/eFinanzer/Web/appsettings.json`:
+  ```bash
+  echo "<private key>" | openssl base64 -d -A | openssl pkey -inform DER -pubout -outform DER | openssl base64 -A
+  ```
+- When replacing the key, add the new public key and keep the old ones, otherwise the old signatures become invalid
+
+
+### Production certificate for sealing PDFs
+
+eFinanzer seals a PDF when it is downloaded (PAdES B-B), so later changes are noticed. The time in the seal is the time of the server. Without a certificate signed documents can't be downloaded and unsigned ones are not sealed.
+
+1. Create the certificate in a bash (on Windows in the Git Bash), in a folder outside of the repository. It is valid for 20 years.
+   ```bash
+   cat > seal.cnf <<'EOF'
+   [req]
+   prompt = no
+   distinguished_name = name
+   x509_extensions = extensions
+   [name]
+   O = StuRa HTWK Leipzig
+   CN = eFinanzer
+   [extensions]
+   basicConstraints = critical, CA:FALSE
+   keyUsage = critical, digitalSignature, nonRepudiation
+   subjectKeyIdentifier = hash
+   EOF
+   openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 7300 -config seal.cnf -keyout seal.key -out seal.crt
+   openssl pkcs12 -export -inkey seal.key -in seal.crt -passout pass: | openssl base64 -A > seal.txt
+   ```
+2. Store the content of `seal.txt` as GitHub secret `EFINANZER_PDF_SEAL_CERTIFICATE`.
+3. Keep `seal.key` and `seal.crt` in a safe place outside of GitHub and delete the other copies.
+
+- PDF viewers show the certificate as untrusted until `seal.crt` is trusted there. Publish its fingerprint: `openssl x509 -in seal.crt -noout -fingerprint -sha256`
+- A certificate of a CA works too. It needs the usage `digitalSignature` and `nonRepudiation`, and whoever checks a PDF has to reach the CRL or OCSP address in it. The PKCS#12 file must have no password and contain the chain: `openssl pkcs12 -export -inkey seal.key -in seal.crt -certfile chain.pem -passout pass: | openssl base64 -A`
+
+Replacing the certificate:
+- Do it before it expires (`openssl x509 -in seal.crt -noout -enddate`), afterwards sealing fails. Better do it about 10 years earlier, as some programs no longer accept a seal once its certificate expired. First add the old certificate to `PdfSeal` -> `FormerCertificates` in `src/eFinanzer/Web/appsettings.json`, otherwise eFinanzer no longer recognises the PDFs sealed with it. Then change the GitHub secret:
+  ```bash
+  openssl x509 -in seal.crt -outform DER | openssl base64 -A
+  ```
+- Keep the old `seal.crt` published, it is needed to check older PDFs. The signatures of the users don't depend on this certificate.
+- If the key was leaked, replace it at once, don't add it to `FormerCertificates` and announce the old fingerprint as no longer trusted. All PDFs sealed with it become doubtful, download them again to get a new seal.
+
+
+### Signatures in receipt templates
+
+`data.signatures` contains the active signatures of the rendered document and is empty if nobody signed it. The fields are described in `ReceiptDocumentSignatureDto.cs`. `signedAt` is in UTC. Example, which prints everything needed to verify a signature later:
+
+```typst
+#for s in data.signatures [
+  #block(breakable: false)[
+    #let (date, time) = s.signedAt.split("T")
+    #let (year, month, day) = date.split("-")
+    *#s.userName* (#s.userId), digital unterschrieben am #day.#month.#year um #time.slice(0, 8) Uhr (UTC)
+    #set text(size: 6pt)
+    #set par(justify: false)
+    Signatur: #s.signature \
+    Schlüssel: #s.keyId \
+    Datenhash (v#s.hashVersion): #s.dataHash \
+    Beleg-ID: #data.receiptId, Dokument: #data.documentType, Feld: #s.signatureType, Rollen: #s.userRoles.join(", "), Zeitpunkt: #s.signedAt
+  ]
+]
+```
+
+All documents are PDF/A-2b, so rendering fails if they contain characters no font has. The Docker image contains Source Sans 3 and color emojis, but no Chinese, Japanese, Korean or Arabic for example. Other fonts of templates have to be added in `src/eFinanzer/Web/Dockerfile`.
 
 
 ### Applying the initial migration to the database 

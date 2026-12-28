@@ -11,6 +11,11 @@ public interface IStoredFile
 
     long SizeInBytes { get; set; }
 
+    /// <summary>
+    /// SHA-256 of the uploaded content in lower case hex
+    /// </summary>
+    string Sha256 { get; set; }
+
     DateTimeOffset CreatedAt { get; set; }
 
     string CreatorId { get; set; }

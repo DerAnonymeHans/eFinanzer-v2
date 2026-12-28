@@ -13,6 +13,7 @@ public static class UserClaims
 {
     public const string GroupClaimType = "groups";
     public const string UsernameClaimType = "preferred_username";
+    public const string NameClaimType = "name";
 
     /// <summary>
     /// Keycloak username of the user, which Keycloak always stores in lower case
@@ -20,6 +21,17 @@ public static class UserClaims
     public static string GetUsername(this ClaimsPrincipal user)
         => user.FindFirst(UsernameClaimType)?.Value
            ?? throw new InvalidOperationException($"The token of user '{user.FindFirst("sub")?.Value}' contains no '{UsernameClaimType}' claim");
+
+    /// <summary>
+    /// Full name of the user, or the username if the token contains none
+    /// </summary>
+    public static string GetDisplayName(this ClaimsPrincipal user)
+        => user.FindFirst(NameClaimType)?.Value is { } name && !string.IsNullOrWhiteSpace(name) ? name : user.GetUsername();
+
+    public static AccountingUnitRole[] GetAccountingUnitRoles(this ClaimsPrincipal user, string accountingUnitKey)
+        => Enum.GetValues<AccountingUnitRole>()
+            .Where(role => user.IsInGroup(KeycloakGroups.GetAccountingUnitRoleGroup(accountingUnitKey, role)))
+            .ToArray();
 
     /// <summary>
     /// Whether the user is a direct member of the group. Membership in a subgroup does not count for its parent.

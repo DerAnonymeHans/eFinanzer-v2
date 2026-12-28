@@ -24,6 +24,7 @@
 		| 'amount'
 		| 'depositAmount'
 		| 'state'
+		| 'signatures'
 		| 'runningBankAmount'
 		| 'runningCashAmount'
 		| 'runningDepositAmount'
@@ -45,6 +46,7 @@
 		amount: 'Betrag',
 		depositAmount: 'Pfand',
 		state: 'Status',
+		signatures: 'Signatur',
 		runningBankAmount: 'Kontostand',
 		runningCashAmount: 'Kassenstand',
 		runningDepositAmount: 'Pfandbestand',
@@ -146,6 +148,7 @@
 		amount: 'w-40',
 		depositAmount: 'w-40',
 		state: 'w-28',
+		signatures: 'w-20',
 		runningBankAmount: 'w-36',
 		runningCashAmount: 'w-36',
 		runningDepositAmount: 'w-36',
@@ -200,6 +203,8 @@
 	import ColumnFilter from '#lib/components/ColumnFilter.svelte';
 	import ReceiptStateBadge from '#lib/components/receipts/ReceiptStateBadge.svelte';
 	import ReceiptTypeBadge from '#lib/components/receipts/ReceiptTypeBadge.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { formatSlot } from './receipt-signatures.js';
 	import ReceiptDocumentButton from './ReceiptDocumentButton.svelte';
 	import ErrorAlert from '#lib/components/ErrorAlert.svelte';
 	import PageSpinner from '#lib/components/PageSpinner.svelte';
@@ -512,6 +517,21 @@
 		{:else}
 			<span class="text-muted-foreground">–</span>
 		{/if}
+	{:else if column === 'signatures'}
+		{@const missing = receipt.signatureSlots.filter((slot) => !slot.isSigned)}
+		{@const total = receipt.signatureSlots.length}
+		<Badge
+			variant={missing.length > 0 ? 'destructive' : 'default'}
+			class={cn(
+				'tabular-nums',
+				missing.length === 0 && 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+			)}
+			title={missing.length > 0
+				? `Fehlende Unterschriften:\n${missing.map((slot) => formatSlot(slot.documentType, slot.signatureType)).join('\n')}`
+				: 'Vollständig unterschrieben'}
+		>
+			{total - missing.length}/{total}
+		</Badge>
 	{:else if column === 'runningBankAmount'}
 		<span class={balanceColor(receipt.runningBankAmount)}>{formatMoney(receipt.runningBankAmount)}</span>
 	{:else if column === 'runningCashAmount'}

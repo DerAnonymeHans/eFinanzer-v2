@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import apiClient from '#lib/api/client.js';
-import { ok } from '../../../../../test-utils';
+import type { UserAccess } from '#lib/api/types.js';
+import { ok, resetApp } from '../../../../../test-utils';
 import TestTooltipProvider from '../../../../../TestTooltipProvider.svelte';
 // The panels are placed by the styles
 import '../../../../layout.css';
@@ -36,6 +37,7 @@ let fileResponse: () => unknown;
 let downloads: string[];
 
 beforeEach(async () => {
+	resetApp({ administrationRoles: [], accountingUnits: [] } as unknown as UserAccess);
 	await page.viewport(1440, 900);
 	downloads = [];
 	fileResponse = () => ({
@@ -45,6 +47,7 @@ beforeEach(async () => {
 	});
 	get.mockImplementation(async (path: string) => {
 		if (path === FILE_PATH) return fileResponse();
+		if (path === '/api/manage-receipts/list-receipt-signatures') return ok([]);
 		return ok(path === '/api/manage-receipts/get-receipt' ? receipt : { items: [], totalCount: 0 });
 	});
 	vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {

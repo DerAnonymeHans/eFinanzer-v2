@@ -19,6 +19,9 @@ public record ReceiptFile : IStoredFile
 
     public required long SizeInBytes { get; set; }
 
+    [MaxLength(64)]
+    public required string Sha256 { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public required string CreatorId { get; set; }

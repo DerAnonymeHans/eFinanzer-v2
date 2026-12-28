@@ -27,4 +27,5 @@ sinks:
       codec: json
     framing:
       method: newline_delimited
-    healthcheck: false
+    healthcheck:
+      enabled: false

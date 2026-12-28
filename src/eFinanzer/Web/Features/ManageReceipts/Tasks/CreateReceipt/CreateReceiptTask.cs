@@ -60,6 +60,8 @@ public class CreateReceiptTask(
         if (referenceValidation.IsError)
             return referenceValidation.Error;
 
+        var uploadHashes = await manageReceiptFilesTask.ComputeHashes(command.Uploads, ct);
+
         for (var saveAttempt = 1; ; saveAttempt++)
         {
             var number = await FindFreeNumber(command.AccountingUnitKey, command.FiscalYearKey, ct);
@@ -67,7 +69,7 @@ public class CreateReceiptTask(
                 return new ReceiptNumbersExhaustedError(command.AccountingUnitKey, command.FiscalYearKey);
 
             var receipt = CreateReceipt(command, number, budgetPotKey);
-            var newFiles = AddFiles(receipt, command);
+            var newFiles = AddFiles(receipt, command, uploadHashes);
 
             await using var transaction = await context.Database.BeginTransactionAsync(ct);
             context.Receipts.Add(receipt);
@@ -168,7 +170,8 @@ public class CreateReceiptTask(
     /// <summary>
     /// Adds the file entries to the receipt and its positions. Returns the files to store by their names.
     /// </summary>
-    private static Dictionary<string, IFormFile> AddFiles(Receipt receipt, CreateReceiptCommand command)
+    private static Dictionary<string, IFormFile> AddFiles(Receipt receipt, CreateReceiptCommand command,
+        Dictionary<IFormFile, string> uploadHashes)
     {
         var newFiles = new Dictionary<string, IFormFile>();
 
@@ -181,6 +184,7 @@ public class CreateReceiptTask(
                 ReceiptId = 0,
                 FileName = fileName,
                 SizeInBytes = upload.Length,
+                Sha256 = uploadHashes[upload],
                 CreatedAt = receipt.CreatedAt,
                 CreatorId = command.CreatorId,
             });
@@ -197,6 +201,7 @@ public class CreateReceiptTask(
                     ReceiptPositionId = 0,
                     FileName = fileName,
                     SizeInBytes = upload.Length,
+                    Sha256 = uploadHashes[upload],
                     CreatedAt = receipt.CreatedAt,
                     CreatorId = command.CreatorId,
                 });

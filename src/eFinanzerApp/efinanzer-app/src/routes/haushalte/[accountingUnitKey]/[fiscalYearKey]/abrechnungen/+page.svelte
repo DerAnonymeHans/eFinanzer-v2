@@ -41,6 +41,7 @@
 				'number',
 				'receiptAt',
 				'state',
+				'signatures',
 				'purpose',
 				'budgetPot',
 				'paymentType',
@@ -57,6 +58,7 @@
 				'number',
 				'receiptAt',
 				'state',
+				'signatures',
 				'purpose',
 				'correspondent',
 				'budgetPot',
@@ -80,6 +82,7 @@
 				'number',
 				'receiptAt',
 				'state',
+				'signatures',
 				'purpose',
 				'budgetPot',
 				'amount',
@@ -96,6 +99,7 @@
 				'number',
 				'receiptAt',
 				'state',
+				'signatures',
 				'purpose',
 				'budgetPot',
 				'paymentType',
@@ -187,6 +191,8 @@
 	});
 	/** Increased after a receipt was saved, so the table and the panel load it again */
 	let version = $state(0);
+	/** Signing only reloads the table, loading the receipt again would drop unsaved changes in the panel */
+	let signaturesVersion = $state(0);
 
 	const totalsLoader = useDataLoader(fetchTotals, 'Summen konnten nicht geladen werden');
 
@@ -275,7 +281,7 @@
 							columns={view.columns}
 							filter={view.filter}
 							{budgetPotGroups}
-							{version}
+							version={version + signaturesVersion}
 							onSelect={openReceipt}
 							activeNumber={panelOpen ? panelNumber : undefined}
 							onDeleted={handleDeleted}
@@ -299,5 +305,6 @@
 		{budgetPotGroups}
 		{version}
 		onSaved={handleSaved}
+		onSignaturesChanged={() => signaturesVersion++}
 	/>
 {/key}
