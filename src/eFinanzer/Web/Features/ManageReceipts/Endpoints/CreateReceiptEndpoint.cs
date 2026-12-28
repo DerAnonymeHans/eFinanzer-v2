@@ -8,7 +8,10 @@ using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles.Errors;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 
 namespace eFinanzer.Features.ManageReceipts.Endpoints;
 
@@ -47,23 +50,28 @@ public class CreateReceiptEndpoint : IEndpoint
         /// </summary>
         public string? BudgetPotKey { get; init; }
         public required CreateReceiptPosition[] Positions { get; init; }
+        /// <inheritdoc cref="CreateReceiptCommand.Files"/>
+        public ReceiptFileInput[] Files { get; init; } = [];
     }
 
     public void MapEndpoint(IEndpointRouteBuilder app)
         => app.MapPost("/manage-receipts/create-receipt", Handle)
             .WithName("CreateReceipt")
-            .WithTags("ManageReceipts");
+            .WithTags("ManageReceipts")
+            .WithMetadata(new RequestSizeLimitAttribute(ReceiptFileValidation.MaxRequestSizeInBytes));
 
     private static async Task<Results<
         Created<CreatedReceiptDto>,
         BadRequest<InvalidInputError>,
         NotFound<NotFoundError>,
-        Conflict<ReceiptNumbersExhaustedError>>> Handle(
-        CreateReceiptRequest request,
+        Conflict<ReceiptNumbersExhaustedError>,
+        InternalServerError<SaveReceiptFileError>>> Handle(
+        JsonForm<CreateReceiptRequest> form,
         ICreateReceiptTask task,
         ClaimsPrincipal user,
         CancellationToken ct)
     {
+        var request = form.Data;
         user.CreateClaimBuilder()
             .ForAccountingUnit(request.AccountingUnitKey)
             .MustBeOneOf(GroupRules.GetManageReceiptsGroups(request.AccountingUnitKey))
@@ -84,6 +92,8 @@ public class CreateReceiptEndpoint : IEndpoint
             Correspondent = request.Correspondent,
             BudgetPotKey = request.BudgetPotKey,
             Positions = request.Positions,
+            Files = request.Files,
+            Uploads = form.Files,
         };
 
         var result = await task.Create(command, ct);
@@ -95,6 +105,7 @@ public class CreateReceiptEndpoint : IEndpoint
             InvalidInputError error => TypedResults.BadRequest(error),
             NotFoundError error => TypedResults.NotFound(error),
             ReceiptNumbersExhaustedError error => TypedResults.Conflict(error),
+            SaveReceiptFileError error => TypedResults.InternalServerError(error),
             _ => throw new UnreachableException($"Unhandled error: {result.Error}")
         };
     }

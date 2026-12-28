@@ -5,13 +5,18 @@ namespace eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
 
 /// <summary>
 /// Replaces the changeable fields and the positions of a receipt. Positions with an id are updated, positions without
-/// one are added and existing positions missing in <see cref="Positions"/> are deleted.
+/// one are added and existing positions missing in <see cref="Positions"/> are deleted. The same applies to the files.
 /// </summary>
 public record UpdateReceiptCommand
 {
     public required string AccountingUnitKey { get; init; }
     public required string FiscalYearKey { get; init; }
     public required string Number { get; init; }
+    public required string UserId { get; init; }
+    /// <summary>
+    /// Value when the receipt was loaded, the update is rejected if it changed since then
+    /// </summary>
+    public required DateTimeOffset UpdatedAt { get; init; }
     public required DateOnly ReceiptAt { get; init; }
     /// <summary>
     /// Date the money was booked on the account or in the cash box, null while it is not booked yet
@@ -38,4 +43,9 @@ public record UpdateReceiptCommand
     /// </summary>
     public string? BudgetPotKey { get; init; }
     public required UpdateReceiptPosition[] Positions { get; init; }
+    /// <summary>
+    /// Existing files missing here are deleted
+    /// </summary>
+    public required ReceiptFileInput[] Files { get; init; }
+    public IFormFileCollection Uploads { get; init; } = new FormFileCollection();
 }

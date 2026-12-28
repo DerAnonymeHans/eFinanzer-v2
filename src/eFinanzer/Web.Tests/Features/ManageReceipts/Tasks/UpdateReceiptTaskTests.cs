@@ -2,6 +2,7 @@ using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageReceipts.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
 using eFinanzer.Tests.Infrastructure;
@@ -18,16 +19,26 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
     private BudgetPots _budgetPots = null!;
     private Receipt _receipt = null!;
 
-    private UpdateReceiptTask MyTask => new(
-        Database.CreateContext(),
-        new FixedTimeProvider(),
-        NullLogger<UpdateReceiptTask>.Instance);
+    private readonly TemporaryDirectory _storage = new();
+
+    private UpdateReceiptTask MyTask
+    {
+        get
+        {
+            var context = Database.CreateContext();
+            return new UpdateReceiptTask(context, new ManageReceiptFilesTask(context, TestFiles.CreateFileStorageTask(_storage.Path),
+                NullLogger<ManageReceiptFilesTask>.Instance),
+                new FixedTimeProvider(), NullLogger<UpdateReceiptTask>.Instance);
+        }
+    }
 
     private UpdateReceiptCommand ValidCommand => new()
     {
         AccountingUnitKey = "fsr",
         FiscalYearKey = "2026",
         Number = "A1B",
+        UserId = "carol",
+        UpdatedAt = Created,
         ReceiptAt = new DateOnly(2026, 8, 1),
         BookedAt = new DateOnly(2026, 8, 3),
         Purpose = "Neue Beschreibung",
@@ -37,6 +48,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Type = ReceiptType.Standard,
         Correspondent = new ReceiptCorrespondentDto { Name = "Müller", Addressline1 = "Straße 1" },
         BudgetPotKey = _budgetPots.Fsr2026,
+        Files = [],
         Positions = _receipt.Positions!
             .Select(x => new UpdateReceiptPosition
             {
@@ -45,6 +57,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
                 Amount = x.Amount,
                 DepositAmount = x.DepositAmount,
                 State = x.State,
+                Files = [],
             })
             .ToArray(),
     };
@@ -62,6 +75,12 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
     private async Task<Receipt> LoadReceipt(string number = "A1B")
         => await Context.Receipts.Include(x => x.Positions).SingleAsync(x => x.Number == number, TestContext.Current.CancellationToken);
 
+    public override async ValueTask DisposeAsync()
+    {
+        _storage.Dispose();
+        await base.DisposeAsync();
+    }
+
     [Fact]
     public async Task Update_WithoutBookedAt_RemovesBookingDate()
     {
@@ -69,7 +88,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.True((await MyTask.Update(ValidCommand, CancellationToken.None)).IsSuccess);
 
         // Act
-        var result = await MyTask.Update(ValidCommand with { BookedAt = null }, CancellationToken.None);
+        var result = await MyTask.Update(ValidCommand with { BookedAt = null, UpdatedAt = FixedTimeProvider.DefaultNow }, CancellationToken.None);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -107,8 +126,8 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         {
             Positions =
             [
-                new UpdateReceiptPosition { Id = bier.Id, Description = "Bier", Amount = -20m, State = ReceiptPositionState.Payable },
-                new UpdateReceiptPosition { Description = "Chips", Amount = -3.5m, State = ReceiptPositionState.Planned },
+                new UpdateReceiptPosition { Id = bier.Id, Description = "Bier", Amount = -20m, State = ReceiptPositionState.Payable, Files = [] },
+                new UpdateReceiptPosition { Description = "Chips", Amount = -3.5m, State = ReceiptPositionState.Planned, Files = [] },
             ],
         };
 
@@ -186,7 +205,7 @@ public class UpdateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         var otherPositionId = other.Positions!.Single().Id;
         var command = ValidCommand with
         {
-            Positions = [new UpdateReceiptPosition { Id = otherPositionId, Description = "Fremd", Amount = 1m, State = ReceiptPositionState.Planned }],
+            Positions = [new UpdateReceiptPosition { Id = otherPositionId, Description = "Fremd", Amount = 1m, State = ReceiptPositionState.Planned, Files = [] }],
         };
 
         // Act

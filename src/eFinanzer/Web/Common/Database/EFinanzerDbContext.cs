@@ -20,6 +20,10 @@ public class EFinanzerDbContext(DbContextOptions<EFinanzerDbContext> options) : 
 
     public DbSet<ReceiptPosition> ReceiptPositions => Set<ReceiptPosition>();
 
+    public DbSet<ReceiptFile> ReceiptFiles => Set<ReceiptFile>();
+
+    public DbSet<ReceiptPositionFile> ReceiptPositionFiles => Set<ReceiptPositionFile>();
+
     public DbSet<RoleChangeRequest> RoleChangeRequests => Set<RoleChangeRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

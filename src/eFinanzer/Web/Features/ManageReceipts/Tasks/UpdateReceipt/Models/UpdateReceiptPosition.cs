@@ -1,4 +1,5 @@
 using eFinanzer.Common.Models;
+using eFinanzer.Features.ManageReceipts.Models;
 
 namespace eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
 
@@ -16,4 +17,8 @@ public record UpdateReceiptPosition
     public required decimal Amount { get; init; }
     public decimal DepositAmount { get; init; }
     public required ReceiptPositionState State { get; init; }
+    /// <summary>
+    /// Existing files missing here are deleted
+    /// </summary>
+    public required ReceiptFileInput[] Files { get; init; }
 }

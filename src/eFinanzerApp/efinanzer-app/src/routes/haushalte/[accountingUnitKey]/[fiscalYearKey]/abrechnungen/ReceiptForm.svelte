@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import type { PaymentType, Receipt, ReceiptPositionState, ReceiptType } from '#lib/api/types.js';
 	import type { PotGroup } from '#lib/texts/budget-pots.js';
+	import type { FormFile } from './receipt-files.js';
 
 	/** Id of the heading, which names the panel */
 	export const TITLE_ID = 'receipt-panel-title';
@@ -23,6 +24,7 @@
 		amount: string;
 		depositAmount: string;
 		state: ReceiptPositionState;
+		files: FormFile[];
 	}
 
 	interface PositionErrors {
@@ -69,7 +71,8 @@
 	const hasErrors = (errors: object) => Object.values(errors).some(Boolean);
 
 	/** A row without any input, it is not saved. The last one is the row for entering a new position */
-	const isBlank = (row: PositionRow) => !row.description.trim() && !row.amount.trim() && !row.depositAmount.trim();
+	const isBlank = (row: PositionRow) =>
+		!row.description.trim() && !row.amount.trim() && !row.depositAmount.trim() && row.files.length === 0;
 
 	/** From the earliest to the latest state */
 	const STATE_ORDER: ReceiptPositionState[] = ['Planned', 'Payable', 'Booked'];
@@ -90,6 +93,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import apiClient from '#lib/api/client.js';
 	import { isApiError } from '#lib/api/errors.js';
+	import { toJsonForm } from '#lib/api/form-data.js';
 	import { formatAmountInput, formatMoney, parseAmount } from '#lib/texts/money.js';
 	import { amountColor } from '#lib/components/amount-color.js';
 	import { formatIban, isValidIban, normalizeIban } from '#lib/texts/iban.js';
@@ -99,6 +103,7 @@
 	import ReceiptStateBadge from '#lib/components/receipts/ReceiptStateBadge.svelte';
 	import ReceiptTypeBadge from '#lib/components/receipts/ReceiptTypeBadge.svelte';
 	import HelpHint from '#lib/components/HelpHint.svelte';
+	import { mobile } from '#lib/reactivity/is-mobile.svelte.js';
 	import CountedTextarea from '#lib/components/CountedTextarea.svelte';
 	import CorrespondentFields, {
 		CORRESPONDENT_ADDRESSLINE_MAX_LENGTH,
@@ -108,7 +113,17 @@
 		type CorrespondentInput
 	} from './CorrespondentFields.svelte';
 	import { isFixedIncomePot } from '#lib/texts/budget-pots.js';
+	import PositionInvoice from './PositionInvoice.svelte';
 	import ReceiptDocumentButton from './ReceiptDocumentButton.svelte';
+	import ReceiptFilesSection from './ReceiptFilesSection.svelte';
+	import {
+		downloadReceiptFile,
+		getDownloadNames,
+		MAX_TOTAL_SIZE_IN_BYTES,
+		toFormFile,
+		validateReceiptFile,
+		type ViewedFile
+	} from './receipt-files.js';
 	import BudgetPotSelect from '#lib/components/BudgetPotSelect.svelte';
 
 	interface Props {
@@ -120,9 +135,18 @@
 		budgetPotGroups: PotGroup[];
 		/** Called after the receipt was saved, with its number */
 		onSaved: (number: string) => void;
+		/** The file shown next to the form */
+		viewedFile?: ViewedFile;
 	}
 
-	let { accountingUnitKey, fiscalYearKey, receipt, budgetPotGroups, onSaved }: Props = $props();
+	let {
+		accountingUnitKey,
+		fiscalYearKey,
+		receipt,
+		budgetPotGroups,
+		onSaved,
+		viewedFile = $bindable()
+	}: Props = $props();
 
 	// The initial values are taken once, the form is recreated for another receipt
 	const initialReceipt = untrack(() => receipt);
@@ -130,7 +154,7 @@
 
 	let nextRowKey = 0;
 	function createRow(values?: Partial<PositionRow>): PositionRow {
-		return { rowKey: nextRowKey++, description: '', amount: '', depositAmount: '', state: 'Planned', ...values };
+		return { rowKey: nextRowKey++, description: '', amount: '', depositAmount: '', state: 'Planned', files: [], ...values };
 	}
 
 	let purpose = $state(initialReceipt?.purpose ?? '');
@@ -170,11 +194,20 @@
 						comment: position.comment,
 						amount: formatAmountInput(position.amount),
 						depositAmount: formatAmountInput(position.depositAmount),
-						state: position.state
+						state: position.state,
+						files: position.files.map(toFormFile)
 					})
 				)
 			: []
 	);
+
+	/** Files of the receipt as a whole */
+	let files = $state<FormFile[]>(initialReceipt?.files.map(toFormFile) ?? []);
+	const savedReceiptKeys = initialReceipt && {
+		accountingUnitKey: initialReceipt.accountingUnitKey,
+		fiscalYearKey: initialReceipt.fiscalYearKey,
+		number: initialReceipt.number
+	};
 
 	/** The positions that are saved, blank rows are left out */
 	const filledPositions = $derived(positions.filter((row) => !isBlank(row)));
@@ -318,6 +351,62 @@
 		positions = positions.filter((other) => other.rowKey !== row.rowKey);
 	}
 
+	const uploads = $derived(
+		[...files, ...filledPositions.flatMap((row) => row.files)].flatMap(({ key, upload }) =>
+			upload ? [{ key, file: upload }] : []
+		)
+	);
+
+	let nextFileKey = 0;
+	/** Leaves out files that can't be uploaded and tells why */
+	function createFormFiles(selected: File[]): FormFile[] {
+		let totalSize = uploads.reduce((sum, { file }) => sum + file.size, 0);
+		return selected.flatMap((upload) => {
+			const error =
+				validateReceiptFile(upload) ??
+				(totalSize + upload.size > MAX_TOTAL_SIZE_IN_BYTES
+					? 'Es können höchstens 50 MB auf einmal gespeichert werden'
+					: undefined);
+			if (error) {
+				toast.error(`${upload.name}: ${error}`);
+				return [];
+			}
+			totalSize += upload.size;
+			return [{ key: `new-${nextFileKey++}`, name: upload.name, size: upload.size, upload }];
+		});
+	}
+
+	const toViewedFile = (file: FormFile): ViewedFile => ({
+		file,
+		receipt: savedReceiptKeys,
+		// A new receipt has no number yet to name its files after
+		getDownloadName: () =>
+			(savedReceiptKeys && getDownloadNames(savedReceiptKeys, files, positions).get(file.key)) ?? file.name
+	});
+
+	function openFile(file: FormFile) {
+		if (viewedFile?.file.key !== file.key) viewedFile = toViewedFile(file);
+	}
+
+	async function downloadFile(file: FormFile) {
+		const error = await downloadReceiptFile(toViewedFile(file));
+		if (error) toast.error(error);
+	}
+
+	// Closes the file when it or its position is removed
+	$effect(() => {
+		const all = [...files, ...positions.flatMap((row) => row.files)];
+		if (viewedFile && !all.some(({ key }) => key === viewedFile?.file.key)) viewedFile = undefined;
+	});
+
+	function addInvoice(row: PositionRow, selected: File[]) {
+		const added = createFormFiles(selected);
+		if (added.length === 0) return;
+		row.files.push(...added);
+		// With an invoice the amount is fixed. Booked positions stay booked.
+		if (row.state === 'Planned') row.state = 'Payable';
+	}
+
 	function clearServerErrors() {
 		if (Object.keys(serverErrors).length > 0) serverErrors = {};
 	}
@@ -340,6 +429,8 @@
 			)[field.slice('Correspondent.'.length) as 'Name' | 'Bank' | 'Addressline1' | 'Addressline2'];
 			if (correspondentField) serverErrors = { correspondent: { [correspondentField]: message } };
 			else toast.error('Die Eingaben sind ungültig');
+		} else if (/(^|\.)Files/.test(field)) {
+			toast.error('Eine der Dateien ist ungültig');
 		} else {
 			const match = /^Positions\[(\d+)\]\.(\w+)$/.exec(field);
 			const row = match ? filledPositions[Number(match[1])] : undefined;
@@ -352,6 +443,9 @@
 		}
 	}
 
+	/** The API deletes files that are not sent */
+	const toFileInputs = (files: FormFile[]) => files.map(({ id, key }) => (id === undefined ? { content: key } : { id }));
+
 	/** The values of the form as they are sent to the API */
 	function toBody() {
 		const positions = filledPositions.map((row) => ({
@@ -359,7 +453,8 @@
 			comment: row.comment ?? null,
 			amount: parseAmount(row.amount) ?? 0,
 			depositAmount: parseAmount(row.depositAmount) ?? 0,
-			state: row.state
+			state: row.state,
+			files: toFileInputs(row.files)
 		}));
 		return {
 			receiptAt,
@@ -379,7 +474,8 @@
 						addressline2: emptyToNull(correspondent.addressline2)
 					}
 				: null,
-			positions
+			positions,
+			files: toFileInputs(files)
 		};
 	}
 
@@ -387,19 +483,25 @@
 	const hasUnsavedChanges = $derived(JSON.stringify(toBody()) !== savedBody);
 
 	function send() {
-		const body = toBody();
+		const values = toBody();
+		const bodySerializer = (body: { data: unknown }) => toJsonForm(body, uploads);
 
 		if (initialReceipt) {
 			return apiClient.PUT('/api/manage-receipts/update-receipt', {
 				params: { query: { accountingUnitKey, fiscalYearKey, number: initialReceipt.number } },
 				body: {
-					...body,
-					positions: body.positions.map((position, index) => ({ ...position, id: filledPositions[index].id ?? null }))
-				}
+					data: {
+						...values,
+						updatedAt: initialReceipt.updatedAt,
+						positions: values.positions.map((position, index) => ({ ...position, id: filledPositions[index].id ?? null }))
+					}
+				},
+				bodySerializer
 			});
 		}
 		return apiClient.POST('/api/manage-receipts/create-receipt', {
-			body: { ...body, accountingUnitKey, fiscalYearKey }
+			body: { data: { ...values, accountingUnitKey, fiscalYearKey } },
+			bodySerializer
 		});
 	}
 
@@ -427,6 +529,10 @@
 				toast.error(NO_CURRENT_BUDGET_TEXT);
 			} else if (response.status === 404) {
 				toast.error(isEdit ? 'Die Abrechnung oder eine ihrer Positionen existiert nicht mehr' : 'Haushaltsjahr oder Topf existieren nicht mehr');
+			} else if (response.status === 413) {
+				toast.error('Die Dateien sind zu groß');
+			} else if (response.status === 409 && isEdit) {
+				toast.error('Die Abrechnung wurde inzwischen von jemand anderem geändert. Bitte neu öffnen und die Änderungen erneut eintragen');
 			} else if (response.status === 409) {
 				toast.error('Es konnte keine freie Abrechnungsnummer gefunden werden');
 			} else {
@@ -645,8 +751,8 @@
 				<Table.Root>
 					<Table.Header>
 						<Table.Row>
-							<Table.Head class="min-w-[200px] pl-3">Beschreibung</Table.Head>
-							<Table.Head class="w-[120px]">
+							<Table.Head class="min-w-[140px] pl-3">Beschreibung</Table.Head>
+							<Table.Head class="w-[128px] min-w-[128px]">
 								<!-- Right-aligned like the amounts, a flex row needs justify-end for that -->
 								<div class="flex items-center justify-end gap-1">
 									<HelpHint label="Betrag">
@@ -664,6 +770,24 @@
 									</HelpHint>
 									Pfand
 								</div></Table.Head>
+							<Table.Head class="w-[100px]">
+								<div class="flex items-center gap-1">
+									Rechnung
+									<HelpHint label="Rechnung">
+										<p>
+											Eine Rechnung oder ein Eigenbeleg als PDF, PNG oder JPG, höchstens 10 MB. Geplante Positionen werden
+											beim Hinzufügen auf <ReceiptStateBadge state="Payable" /> gesetzt.
+										</p>
+										<p class="mt-2">
+											{#if mobile.current}
+												Ein Tippen auf die Datei lädt sie herunter.
+											{:else}
+												Ein Klick auf die Datei öffnet sie, Umschalt + Klick lädt sie herunter.
+											{/if}
+										</p>
+									</HelpHint>
+								</div>
+							</Table.Head>
 							<Table.Head class="w-[130px]">
 								<div class="flex items-center gap-1">
 									Status
@@ -716,6 +840,16 @@
 									/>
 								</Table.Cell>
 								<Table.Cell>
+									<PositionInvoice
+										files={row.files}
+										positionNumber={index + 1}
+										onOpen={openFile}
+										onDownload={downloadFile}
+										onAdd={(selected) => addInvoice(row, selected)}
+										onRemove={(file) => (row.files = row.files.filter(({ key }) => key !== file.key))}
+									/>
+								</Table.Cell>
+								<Table.Cell>
 									<Select.Root type="single" bind:value={row.state}>
 										<Select.Trigger size="sm" class="w-full" aria-label={`Status der Position ${index + 1}`}>
 											<ReceiptStateBadge state={row.state} />
@@ -751,6 +885,7 @@
 							<Table.Cell class={cn('text-right font-semibold tabular-nums', amountColor(totalDepositAmount))}>
 								{formatMoney(totalDepositAmount)}
 							</Table.Cell>
+							<Table.Cell></Table.Cell>
 							<Table.Cell>
 								<!-- Shows the earliest state of the positions, choosing one sets it for all of them -->
 								<Select.Root
@@ -775,6 +910,14 @@
 				<p class="text-sm text-destructive">Bitte die markierten Positionen korrigieren</p>
 			{/if}
 		</section>
+
+		<ReceiptFilesSection
+			{files}
+			onOpen={openFile}
+			onDownload={downloadFile}
+			onAdd={(selected) => files.push(...createFormFiles(selected))}
+			onRemove={(file) => (files = files.filter(({ key }) => key !== file.key))}
+		/>
 	</div>
 
 	<footer class="flex flex-wrap items-center gap-2 border-t px-6 py-4">

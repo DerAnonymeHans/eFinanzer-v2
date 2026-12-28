@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { toFormData } from './form-data.js';
+import { toFormData, toJsonForm } from './form-data.js';
 
 test('names nested fields like the form binding of the backend', () => {
 	const logo = new File(['png'], 'logo.png');
@@ -24,4 +24,13 @@ test('names nested fields like the form binding of the backend', () => {
 		['usersWithRoles[0].roles[1]', 'FinanceOfficer'],
 		['usersWithRoles[1].userName', 'eexample']
 	]);
+});
+
+test('sends JSON and files in fields of their own', () => {
+	const form = toJsonForm({ data: { bookedAt: null, positions: [] } }, [
+		{ key: 'new-1', file: new File(['pdf'], 'Rechnung.pdf') }
+	]);
+
+	expect(form.get('data')).toBe('{"bookedAt":null,"positions":[]}');
+	expect((form.get('new-1') as File).name).toBe('Rechnung.pdf');
 });

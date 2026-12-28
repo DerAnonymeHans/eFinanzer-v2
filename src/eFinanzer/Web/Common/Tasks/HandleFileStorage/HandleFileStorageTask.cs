@@ -23,6 +23,11 @@ public interface IHandleFileStorageTask
     Result Delete(string relativePath);
 
     /// <summary>
+    /// Deletes the directory with everything in it. Succeeds if there is no such directory.
+    /// </summary>
+    Result DeleteDirectory(string relativePath);
+
+    /// <summary>
     /// Resolves the path relative to the storage directory to an absolute path, e.g. for tools that read the file
     /// themselves. Does not check whether the file exists. Fails with an <see cref="InvalidFilePathError"/> if the
     /// path is empty, absolute or leaves the storage directory, e.g. via "..".
@@ -123,6 +128,29 @@ public class HandleFileStorageTask(
         }
 
         logger.LogInformation("Deleted file {FilePath}", relativePath);
+        return Result.Ok();
+    }
+
+    public Result DeleteDirectory(string relativePath)
+    {
+        var pathResult = GetAbsolutePath(relativePath);
+        if (pathResult.IsError)
+            return pathResult.Error;
+
+        try
+        {
+            if (!Directory.Exists(pathResult.Value))
+                return Result.Ok();
+
+            Directory.Delete(pathResult.Value, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(exception, "Deleting directory {DirectoryPath} failed", relativePath);
+            return new FileStorageError(relativePath, exception.Message);
+        }
+
+        logger.LogInformation("Deleted directory {DirectoryPath}", relativePath);
         return Result.Ok();
     }
 

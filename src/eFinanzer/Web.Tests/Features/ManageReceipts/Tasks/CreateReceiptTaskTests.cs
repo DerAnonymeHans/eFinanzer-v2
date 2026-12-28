@@ -5,6 +5,7 @@ using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt;
 using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
 using eFinanzer.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,10 +17,18 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
 {
     private BudgetPots _budgetPots = null!;
 
-    private CreateReceiptTask MyTask => new(
-        Database.CreateContext(),
-        new FixedTimeProvider(),
-        NullLogger<CreateReceiptTask>.Instance);
+    private readonly TemporaryDirectory _storage = new();
+
+    private CreateReceiptTask MyTask
+    {
+        get
+        {
+            var context = Database.CreateContext();
+            return new CreateReceiptTask(context, new ManageReceiptFilesTask(context, TestFiles.CreateFileStorageTask(_storage.Path),
+                NullLogger<ManageReceiptFilesTask>.Instance),
+                new FixedTimeProvider(), NullLogger<CreateReceiptTask>.Instance);
+        }
+    }
 
     private CreateReceiptCommand ValidCommand => new()
     {
@@ -47,6 +56,12 @@ public class CreateReceiptTaskTests(DatabaseFixture database) : DatabaseTest(dat
         await base.InitializeAsync();
         _budgetPots = await SeedFiscalYears(Context, TestContext.Current.CancellationToken);
         await SeedCurrentBudgets(Context, _budgetPots, TestContext.Current.CancellationToken);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        _storage.Dispose();
+        await base.DisposeAsync();
     }
 
     [Fact]

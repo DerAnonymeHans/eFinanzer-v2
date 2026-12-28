@@ -292,7 +292,8 @@ public class ManageReceiptTemplatesTask(
             .Select(x => new
             {
                 Receipt = x,
-                Positions = x.Positions!.ToList(),
+                Positions = x.Positions!.Select(p => new { Position = p, Files = p.Files!.ToList() }).ToList(),
+                Files = x.Files!.ToList(),
                 BudgetPotType = x.BudgetPot!.Type,
                 BudgetPotVersion = x.BudgetPot.Versions!
                     .OrderByDescending(v => v.BudgetGroup!.BudgetId == currentBudgets.Select(b => (int?)b.Id).FirstOrDefault())
@@ -319,7 +320,12 @@ public class ManageReceiptTemplatesTask(
         if (data is null)
             return new NotFoundError(nameof(Receipt), $"{accountingUnitKey}/{fiscalYearKey}/{number}");
 
-        var receipt = GetReceiptDto.FromEntity(data.Receipt with { Positions = data.Positions },
+        var receipt = GetReceiptDto.FromEntity(
+            data.Receipt with
+            {
+                Positions = data.Positions.Select(x => x.Position with { Files = x.Files }).ToList(),
+                Files = data.Files,
+            },
             data.BudgetPotVersion?.Name,
             // Pots no budget contains have no approval requirement
             data.BudgetPotVersion?.DoReceiptsRequireApproval ?? false);
