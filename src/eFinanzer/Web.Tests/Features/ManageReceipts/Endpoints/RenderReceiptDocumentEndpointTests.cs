@@ -1,11 +1,12 @@
 using System.Net;
+using System.Net.Http.Json;
 using eFinanzer.Common.Integrations.Keycloak.Constants;
 using eFinanzer.Common.Integrations.Typst;
 using eFinanzer.Common.Integrations.Typst.Errors;
 using eFinanzer.Common.Models;
 using eFinanzer.Common.Results;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptDocuments.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates;
-using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates.Models;
 using eFinanzer.Tests.Infrastructure;
 using NSubstitute;
 using static eFinanzer.Tests.Features.ManageReceipts.ReceiptTestData;
@@ -192,5 +193,28 @@ public class RenderReceiptDocumentEndpointTests(DatabaseFixture database) : Data
 
         // Assert
         Assert.Equal(expected, response.StatusCode);
+    }
+
+    /// <summary>
+    /// The app runs without a seal certificate, but a signed document is never returned unsealed
+    /// </summary>
+    [Fact]
+    public async Task Render_SignedDocumentWithoutSealCertificate_ReturnsServerError()
+    {
+        // Arrange
+        var client = _factory.CreateAuthorizedClient(KeycloakGroups.GetAccountingUnitRoleGroup("fsr", AccountingUnitRole.FinanceOfficer));
+        var signResponse = await client.PostAsJsonAsync($"/api/manage-receipts/sign-receipt?{Query}",
+            new { documentType = "Receipt", signatureType = "finance-officer", updatedAt = "2026-03-01T12:00:00+00:00" },
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, signResponse.StatusCode);
+
+        // Act
+        var signed = await client.GetAsync($"{Url}?{Query}&documentType=Receipt", TestContext.Current.CancellationToken);
+        var unsigned = await client.GetAsync($"{Url}?{Query}&documentType=CashPaymentOrder", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.InternalServerError, signed.StatusCode);
+        Assert.Contains("PdfSeal:Certificate", await signed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.OK, unsigned.StatusCode);
     }
 }

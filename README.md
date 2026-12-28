@@ -31,6 +31,7 @@ Wichtige Begriffe des Datenschemas:
 - <b>ReceiptPosition</b> - die BelegPositionen tragen die Geldwerte eines Belegs. Sie haben getrennte Geldwerte für den Gesamtbetrag und den Pfandbetrag. Ein positiver Gesamtbetrag erhöht das Kapital (Kasse oder Konto) der AccountingUnit, ein negativer verringert es. Ein positiver Pfandbetrag erhöht das Pfandvermögen der AccountingUnit, ein negativer verringert es. Typische Beispiele:
   - Kauf eines Sterni Kastens: Gesamtbetrag=-15€ (Preis des Biers, inklusive Pfad), Pfandbetrag=4€ (von den 15€ sind 4€ Pfand, welche auf das Pfandvermögen der AccountingUnit addiert werden)
   - Pfandrückgabe: Gesamtbetrag=4€ (Einnahmen durch Pfandrückgabe), Pfandbetrag=-4€ (Pfandvermögen reduziert sich)
+- <b>ReceiptFile / ReceiptPositionFile</b> - Dateien (PDF, PNG, JPG) einer Abrechnung bzw. Rechnungen einer einzelnen Position. In der Datenbank steht nur der Dateiname, die Dateien selbst liegen im Dateispeicher unter `accounting-units/[Haushalt]/fiscal-years/[Haushaltsjahr]/[Nummer]/`
 - <b>Budget</b> - Haushaltsplan. Jedes Budget wird einem FiscalYear zugeordnet. Ein FiscalYear kann mehrere Budgets haben (Budget einer AccountingUnit kann sich im Laufe des Jahres ändern)
 - <b>BudgetGroup</b> - Gruppe von BudgetPositionen. Hat keinen eigenen Budget Wert, sondern gruppiert nur ein oder mehrere BudgetPositionen
 - <b>BudgetPosition</b> - Haushaltstopf. Hat einen Wert für geplante Einnahmen und geplante Ausgaben

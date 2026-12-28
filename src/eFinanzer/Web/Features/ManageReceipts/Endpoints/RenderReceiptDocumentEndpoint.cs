@@ -3,14 +3,16 @@ using System.Net.Mime;
 using System.Security.Claims;
 using eFinanzer.Common.Auth;
 using eFinanzer.Common.Endpoints;
+using eFinanzer.Common.Integrations.PdfSeal.Errors;
 using eFinanzer.Common.Integrations.Typst.Errors;
 using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Common.Tasks.HandleFileStorage.Errors;
 using eFinanzer.Features.ManageAccountingUnits.Tasks.ManageAccountingUnitLogo.Errors;
-using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptDocuments;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptDocuments.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptSignatures.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates.Errors;
-using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates.Models;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,7 +20,7 @@ namespace eFinanzer.Features.ManageReceipts.Endpoints;
 
 /// <summary>
 /// Renders a document of the receipt with the most specific template, see
-/// <see cref="IManageReceiptTemplatesTask.Render"/>
+/// <see cref="IManageReceiptDocumentsTask.Render"/>
 /// </summary>
 public class RenderReceiptDocumentEndpoint : IEndpoint
 {
@@ -40,7 +42,7 @@ public class RenderReceiptDocumentEndpoint : IEndpoint
         [FromQuery] string fiscalYearKey,
         [FromQuery] string number,
         [FromQuery] ReceiptDocumentType documentType,
-        IManageReceiptTemplatesTask task,
+        IManageReceiptDocumentsTask task,
         ClaimsPrincipal user,
         CancellationToken ct)
     {
@@ -61,6 +63,7 @@ public class RenderReceiptDocumentEndpoint : IEndpoint
             // The template does not fit the data, which whoever maintains the template has to fix
             TypstCompilationError error => TypedResults.UnprocessableEntity(error),
             LoadReceiptTemplateError or LoadAccountingUnitLogoError or FileStorageError or TypstTimeoutError
+                or InvalidReceiptSignatureError or PdfSealConfigurationError or PdfSealError
                 => TypedResults.InternalServerError(result.Error),
             _ => throw new UnreachableException($"Unhandled error: {result.Error}")
         };

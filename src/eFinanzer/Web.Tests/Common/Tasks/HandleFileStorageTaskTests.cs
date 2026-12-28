@@ -80,6 +80,30 @@ public sealed class HandleFileStorageTaskTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteDirectory_ExistingDirectory_DeletesItWithItsContent()
+    {
+        // Arrange
+        await MyTask.Save("folder/sub/file", new MemoryStream([1]), CancellationToken.None);
+        await MyTask.Save("folder/other", new MemoryStream([1]), CancellationToken.None);
+
+        // Act
+        var result = MyTask.DeleteDirectory("folder/sub");
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.False(Directory.Exists(Path.Combine(_storage.Path, "folder", "sub")));
+        Assert.True(File.Exists(Path.Combine(_storage.Path, "folder", "other")));
+        Assert.True(MyTask.DeleteDirectory("folder/sub").IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData(".")]
+    [InlineData("")]
+    public void DeleteDirectory_StorageOrOutsideOfIt_ReturnsInvalidFilePath(string path)
+        => Assert.Equal(new InvalidFilePathError(path), MyTask.DeleteDirectory(path).Error);
+
+    [Fact]
     public void Delete_MissingFile_Succeeds()
     {
         // Act

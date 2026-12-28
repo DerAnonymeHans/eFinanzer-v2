@@ -20,6 +20,8 @@ public record ReceiptPosition
     public string? Comment { get; set; }
     
     public required ReceiptPositionState State { get; set; }
+
+    public List<ReceiptPositionFile>? Files { get; init; }
 }
 
 

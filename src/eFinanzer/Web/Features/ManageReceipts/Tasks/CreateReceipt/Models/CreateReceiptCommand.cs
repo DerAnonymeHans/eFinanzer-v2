@@ -37,4 +37,6 @@ public record CreateReceiptCommand
     /// </summary>
     public string? BudgetPotKey { get; init; }
     public required CreateReceiptPosition[] Positions { get; init; }
+    public ReceiptFileInput[] Files { get; init; } = [];
+    public IFormFileCollection Uploads { get; init; } = new FormFileCollection();
 }

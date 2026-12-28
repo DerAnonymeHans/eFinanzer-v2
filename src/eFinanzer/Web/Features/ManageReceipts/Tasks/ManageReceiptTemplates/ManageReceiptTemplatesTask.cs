@@ -2,13 +2,8 @@ using System.Text;
 using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
 using eFinanzer.Common.Models;
-using eFinanzer.Common.Integrations.Typst.Errors;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Common.Tasks.HandleFileStorage;
-using eFinanzer.Common.Tasks.RenderPdf;
-using eFinanzer.Features.ManageAccountingUnits.Tasks.ManageAccountingUnitLogo;
-using eFinanzer.Features.ManageBudgets;
-using eFinanzer.Features.ManageReceipts.Tasks.GetReceipt.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates.Models;
 using Microsoft.EntityFrameworkCore;
@@ -52,22 +47,15 @@ public interface IManageReceiptTemplatesTask
         CancellationToken ct);
 
     /// <summary>
-    /// Renders the document of the receipt to a PDF. The template is the first existing one of, in this order: the
-    /// accounting unit's template for the budget pot type of the receipt, the accounting unit's template for both
-    /// types, the default template for the budget pot type, the default template for both types. Every document type
-    /// gets the same <see cref="ReceiptDocumentInput"/>.
+    /// Path of the template to render a document with, relative to the file storage. It is the first existing one of, in
+    /// this order: the accounting unit's template for the budget pot type, the accounting unit's template for both
+    /// types, the default template for the budget pot type, the default template for both types.
     /// </summary>
-    /// <remarks>
-    /// The logo of the accounting unit is copied into the Typst project root as
-    /// <c>accounting-unit-logo.{extension}</c>, its path is passed as <see cref="ReceiptDocumentAccountingUnitDto.LogoPath"/>.
-    /// </remarks>
-    /// <returns>The PDF, an <see cref="InvalidInputError"/> for an unknown document type, a
-    /// <see cref="NotFoundError"/> if the receipt or a template does not exist, a
-    /// <see cref="Features.ManageAccountingUnits.Tasks.ManageAccountingUnitLogo.Errors.LoadAccountingUnitLogoError"/>
-    /// or <see cref="Common.Tasks.HandleFileStorage.Errors.FileStorageError"/> if the logo cannot be read, a
-    /// <see cref="TypstCompilationError"/> or a <see cref="TypstTimeoutError"/></returns>
-    Task<Result<RenderedReceiptDocument>> Render(string accountingUnitKey, string fiscalYearKey, string number,
-        ReceiptDocumentType documentType, ReceiptDocumentUserDto user, CancellationToken ct);
+    /// <param name="accountingUnitKey">Must exist in the database, so it is safe to use in a path</param>
+    /// <param name="budgetPotType">Type of the budget pot of the receipt</param>
+    /// <returns>The path, a <see cref="NotFoundError"/> if there is none of these templates, an
+    /// <see cref="InvalidInputError"/> or a <see cref="LoadReceiptTemplateError"/></returns>
+    Result<string> FindPath(string accountingUnitKey, ReceiptDocumentType documentType, BudgetPotType budgetPotType);
 }
 
 /// <summary>
@@ -80,9 +68,6 @@ public interface IManageReceiptTemplatesTask
 public class ManageReceiptTemplatesTask(
     EFinanzerDbContext context,
     IHandleFileStorageTask fileStorageTask,
-    IRenderPdfTask renderPdfTask,
-    IManageAccountingUnitLogoTask logoTask,
-    TimeProvider timeProvider,
     ILogger<ManageReceiptTemplatesTask> logger
     ) : IManageReceiptTemplatesTask
 {
@@ -92,11 +77,6 @@ public class ManageReceiptTemplatesTask(
     public const string DocumentTypeField = "DocumentType";
     public const string TemplateEntity = "ReceiptTemplate";
     public const string Extension = ".typ";
-
-    /// <summary>
-    /// Name of the accounting unit logo in the Typst project root, followed by the extension of the stored logo
-    /// </summary>
-    public const string LogoFileName = "accounting-unit-logo";
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -217,121 +197,13 @@ public class ManageReceiptTemplatesTask(
         return Result.Ok();
     }
 
-    public async Task<Result<RenderedReceiptDocument>> Render(string accountingUnitKey, string fiscalYearKey,
-        string number, ReceiptDocumentType documentType, ReceiptDocumentUserDto user, CancellationToken ct)
+    public Result<string> FindPath(string accountingUnitKey, ReceiptDocumentType documentType,
+        BudgetPotType budgetPotType)
     {
-        var validationResult = ValidateTypes(documentType, null);
+        var validationResult = ValidateTypes(documentType, budgetPotType);
         if (validationResult.IsError)
             return validationResult.Error;
 
-        var now = timeProvider.GetLocalNow();
-        var dataResult = await LoadRenderData(accountingUnitKey, fiscalYearKey, number, DateOnly.FromDateTime(now.DateTime), ct);
-        if (dataResult.IsError)
-            return dataResult.Error;
-        var (receipt, budgetPotType, accountingUnit, fiscalYear) = dataResult.Value;
-
-        var templatePathResult = FindTemplateForRendering(receipt.AccountingUnitKey, documentType, budgetPotType);
-        if (templatePathResult.IsError)
-            return templatePathResult.Error;
-        var templatePath = templatePathResult.Value;
-
-        var logoResult = logoTask.FindPath(receipt.AccountingUnitKey);
-        if (logoResult.IsError)
-            return logoResult.Error;
-        Dictionary<string, string> additionalFiles = [];
-        if (logoResult.Value is { } logoPath)
-        {
-            var logoRootPath = LogoFileName + Path.GetExtension(logoPath);
-            additionalFiles[logoRootPath] = logoPath;
-            // Paths starting with a slash are relative to the project root in Typst
-            accountingUnit = accountingUnit with { LogoPath = $"/{logoRootPath}" };
-        }
-
-        var input = new ReceiptDocumentInput
-        {
-            Receipt = receipt,
-            BudgetPotType = budgetPotType,
-            AccountingUnit = accountingUnit,
-            FiscalYear = fiscalYear,
-            User = user,
-            Now = now,
-        };
-        var renderResult = await renderPdfTask.Render(templatePath, input, additionalFiles, ct);
-        if (renderResult.IsError)
-        {
-            // Typst errors are logged by the client
-            return renderResult.Error;
-        }
-
-        var fileName = $"{receipt.AccountingUnitKey}-{receipt.FiscalYearKey}-{receipt.Number}-{GetDocumentName(documentType)}.pdf";
-        logger.LogInformation("Rendered the receipt {AccountingUnitKey}/{FiscalYearKey}/{Number} with {TemplatePath}",
-            receipt.AccountingUnitKey, receipt.FiscalYearKey, receipt.Number, templatePath);
-        return new RenderedReceiptDocument(renderResult.Value, fileName, templatePath);
-    }
-
-    private record RenderData(
-        GetReceiptDto Receipt,
-        BudgetPotType BudgetPotType,
-        ReceiptDocumentAccountingUnitDto AccountingUnit,
-        ReceiptDocumentFiscalYearDto FiscalYear);
-
-    /// <summary>
-    /// Loads the receipt with everything the templates get in a single query. The name and approval requirement of
-    /// the budget pot are chosen like <see cref="DbContextExtensions.GetBudgetPotDetails"/> does.
-    /// </summary>
-    private async Task<Result<RenderData>> LoadRenderData(string accountingUnitKey, string fiscalYearKey,
-        string number, DateOnly today, CancellationToken ct)
-    {
-        number = ReceiptValidation.NormalizeNumber(number);
-        var currentBudgets = context.GetCurrentBudgets(accountingUnitKey, fiscalYearKey, today);
-
-        var data = await context.Receipts
-            .Where(x => x.AccountingUnitKey == accountingUnitKey &&
-                        x.FiscalYearKey == fiscalYearKey &&
-                        x.Number == number)
-            .Select(x => new
-            {
-                Receipt = x,
-                Positions = x.Positions!.ToList(),
-                BudgetPotType = x.BudgetPot!.Type,
-                BudgetPotVersion = x.BudgetPot.Versions!
-                    .OrderByDescending(v => v.BudgetGroup!.BudgetId == currentBudgets.Select(b => (int?)b.Id).FirstOrDefault())
-                    .ThenByDescending(v => v.BudgetGroup!.Budget!.CreatedAt)
-                    .ThenByDescending(v => v.Id)
-                    .Select(v => new { v.Name, v.DoReceiptsRequireApproval })
-                    .FirstOrDefault(),
-                AccountingUnit = new ReceiptDocumentAccountingUnitDto
-                {
-                    Key = x.AccountingUnit!.Key,
-                    Name = x.AccountingUnit.Name,
-                    Description = x.AccountingUnit.Description,
-                },
-                FiscalYear = new ReceiptDocumentFiscalYearDto
-                {
-                    Key = x.FiscalYear!.Key,
-                    Name = x.FiscalYear.Name,
-                    StartDate = x.FiscalYear.StartDate,
-                    EndDate = x.FiscalYear.EndDate,
-                },
-            })
-            .AsSingleQuery()
-            .FirstOrDefaultAsync(ct);
-        if (data is null)
-            return new NotFoundError(nameof(Receipt), $"{accountingUnitKey}/{fiscalYearKey}/{number}");
-
-        var receipt = GetReceiptDto.FromEntity(data.Receipt with { Positions = data.Positions },
-            data.BudgetPotVersion?.Name,
-            // Pots no budget contains have no approval requirement
-            data.BudgetPotVersion?.DoReceiptsRequireApproval ?? false);
-        return new RenderData(receipt, data.BudgetPotType, data.AccountingUnit, data.FiscalYear);
-    }
-
-    /// <summary>
-    /// The most specific existing template, see <see cref="IManageReceiptTemplatesTask.Render"/>
-    /// </summary>
-    private Result<string> FindTemplateForRendering(string accountingUnitKey, ReceiptDocumentType documentType,
-        BudgetPotType budgetPotType)
-    {
         string[] candidates =
         [
             GetTemplatePath(accountingUnitKey, documentType, budgetPotType),
@@ -380,7 +252,10 @@ public class ManageReceiptTemplatesTask(
         };
     }
 
-    private static string GetDocumentName(ReceiptDocumentType documentType) => documentType switch
+    /// <summary>
+    /// Used in the file names of templates and rendered documents
+    /// </summary>
+    public static string GetDocumentName(ReceiptDocumentType documentType) => documentType switch
     {
         ReceiptDocumentType.Receipt => "receipt",
         ReceiptDocumentType.CashPaymentOrder => "cash-payment-order",

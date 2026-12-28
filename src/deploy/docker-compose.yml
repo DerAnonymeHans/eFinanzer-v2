@@ -26,6 +26,8 @@ services:
     environment:
       ConnectionStrings__Database: Host=efinanzer_postgres;Port=5432;Database=${EFINANZER_DB_NAME:-efinanzer};Username=${EFINANZER_DB_USER:-efinanzer};Password=${EFINANZER_DB_PASSWORD}
       KeycloakAdmin__ClientSecret: ${EFINANZER_KEYCLOAK_CLIENT_SECRET}
+      ReceiptSigning__PrivateKey: ${EFINANZER_RECEIPT_SIGNING_KEY}
+      PdfSeal__Certificate: ${EFINANZER_PDF_SEAL_CERTIFICATE:-}
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
     volumes:
       - efinanzer_files:/data/files

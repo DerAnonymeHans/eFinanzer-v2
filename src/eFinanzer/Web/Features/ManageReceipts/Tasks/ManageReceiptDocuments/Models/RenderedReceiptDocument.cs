@@ -1,4 +1,4 @@
-namespace eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptTemplates.Models;
+namespace eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptDocuments.Models;
 
 /// <param name="Content">The PDF</param>
 /// <param name="FileName">Suggested download name, e.g. <c>fsr-2026-A1B-receipt.pdf</c></param>

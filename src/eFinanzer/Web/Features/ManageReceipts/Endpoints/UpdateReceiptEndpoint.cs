@@ -5,7 +5,10 @@ using eFinanzer.Common.Endpoints;
 using eFinanzer.Common.Models;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageReceipts.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt;
+using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.UpdateReceipt.Models;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -19,6 +22,8 @@ public class UpdateReceiptEndpoint : IEndpoint
     /// </summary>
     public record UpdateReceiptRequest
     {
+        /// <inheritdoc cref="UpdateReceiptCommand.UpdatedAt"/>
+        public required DateTimeOffset UpdatedAt { get; init; }
         public required DateOnly ReceiptAt { get; init; }
         /// <summary>
         /// Date the money was booked on the account or in the cash box, null while it is not booked yet
@@ -46,25 +51,31 @@ public class UpdateReceiptEndpoint : IEndpoint
         public string? BudgetPotKey { get; init; }
         /// <inheritdoc cref="UpdateReceiptCommand.Positions"/>
         public required UpdateReceiptPosition[] Positions { get; init; }
+        /// <inheritdoc cref="UpdateReceiptCommand.Files"/>
+        public required ReceiptFileInput[] Files { get; init; }
     }
 
     public void MapEndpoint(IEndpointRouteBuilder app)
         => app.MapPut("/manage-receipts/update-receipt", Handle)
             .WithName("UpdateReceipt")
-            .WithTags("ManageReceipts");
+            .WithTags("ManageReceipts")
+            .WithMetadata(new RequestSizeLimitAttribute(ReceiptFileValidation.MaxRequestSizeInBytes));
 
     private static async Task<Results<
         NoContent,
         BadRequest<InvalidInputError>,
-        NotFound<NotFoundError>>> Handle(
+        NotFound<NotFoundError>,
+        Conflict<ReceiptChangedError>,
+        InternalServerError<SaveReceiptFileError>>> Handle(
         [FromQuery] string accountingUnitKey,
         [FromQuery] string fiscalYearKey,
         [FromQuery] string number,
-        UpdateReceiptRequest request,
+        JsonForm<UpdateReceiptRequest> form,
         IUpdateReceiptTask task,
         ClaimsPrincipal user,
         CancellationToken ct)
     {
+        var request = form.Data;
         user.CreateClaimBuilder()
             .ForAccountingUnit(accountingUnitKey)
             .MustBeOneOf(GroupRules.GetManageReceiptsGroups(accountingUnitKey))
@@ -75,6 +86,8 @@ public class UpdateReceiptEndpoint : IEndpoint
             AccountingUnitKey = accountingUnitKey,
             FiscalYearKey = fiscalYearKey,
             Number = number,
+            UserId = user.GetUsername(),
+            UpdatedAt = request.UpdatedAt,
             ReceiptAt = request.ReceiptAt,
             BookedAt = request.BookedAt,
             Purpose = request.Purpose,
@@ -85,6 +98,8 @@ public class UpdateReceiptEndpoint : IEndpoint
             Correspondent = request.Correspondent,
             BudgetPotKey = request.BudgetPotKey,
             Positions = request.Positions,
+            Files = request.Files,
+            Uploads = form.Files,
         };
 
         var result = await task.Update(command, ct);
@@ -95,6 +110,8 @@ public class UpdateReceiptEndpoint : IEndpoint
         {
             InvalidInputError error => TypedResults.BadRequest(error),
             NotFoundError error => TypedResults.NotFound(error),
+            ReceiptChangedError error => TypedResults.Conflict(error),
+            SaveReceiptFileError error => TypedResults.InternalServerError(error),
             _ => throw new UnreachableException($"Unhandled error: {result.Error}")
         };
     }

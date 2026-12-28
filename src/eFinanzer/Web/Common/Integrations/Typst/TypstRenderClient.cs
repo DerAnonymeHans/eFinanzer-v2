@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using eFinanzer.Common.Integrations.Typst.Errors;
@@ -10,7 +12,9 @@ namespace eFinanzer.Common.Integrations.Typst;
 public interface ITypstRenderClient
 {
     /// <summary>
-    /// Compiles the Typst file to a PDF
+    /// Compiles the Typst file to a PDF/A-2b, which later signatures keep intact. Its creation date is the current
+    /// time, even if the document sets another one. Typst rejects what PDF/A does not allow, e.g. characters no font
+    /// contains.
     /// </summary>
     /// <param name="mainFilePath">Absolute path of the Typst file to compile</param>
     /// <param name="rootDirectory">Absolute path of the Typst project root. It has to contain the main file. Typst
@@ -20,8 +24,7 @@ public interface ITypstRenderClient
     /// <c>#let data = json(bytes(sys.inputs.jsonInput))</c>.</param>
     /// <returns>The PDF, a <see cref="TypstCompilationError"/> if Typst rejected the document or a
     /// <see cref="TypstTimeoutError"/></returns>
-    Task<Result<byte[]>> CompilePdf<TInput>(string mainFilePath, string rootDirectory, TInput input,
-        CancellationToken ct);
+    Task<Result<byte[]>> CompilePdf<TInput>(string mainFilePath, string rootDirectory, TInput input, CancellationToken ct);
 }
 
 /// <summary>
@@ -32,10 +35,19 @@ public interface ITypstRenderClient
 /// The input is passed on the command line, which is limited to about 32 KB on Windows and 128 KB per argument on
 /// Linux. If documents ever get larger, the input has to be written to a file below the root directory instead.
 /// </remarks>
-public sealed class TypstRenderClient(IOptions<TypstOptions> options, ILogger<TypstRenderClient> logger)
+public sealed class TypstRenderClient(IOptions<TypstOptions> options, TimeProvider timeProvider, ILogger<TypstRenderClient> logger)
     : ITypstRenderClient, IDisposable
 {
     public const string JsonInputKey = "jsonInput";
+
+    // Directories of fonts and packages, and what downloading packages needs
+    private static readonly HashSet<string> AllowedEnvironmentVariables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "TMPDIR",
+        "SystemRoot", "SystemDrive", "WINDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP",
+        "TYPST_FONT_PATHS", "TYPST_PACKAGE_PATH", "TYPST_PACKAGE_CACHE_PATH", "TYPST_CERT",
+        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    };
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -45,8 +57,7 @@ public sealed class TypstRenderClient(IOptions<TypstOptions> options, ILogger<Ty
     private readonly TypstOptions _options = options.Value;
     private readonly SemaphoreSlim _concurrencyGate = new(options.Value.MaxConcurrency);
 
-    public async Task<Result<byte[]>> CompilePdf<TInput>(string mainFilePath, string rootDirectory, TInput input,
-        CancellationToken ct)
+    public async Task<Result<byte[]>> CompilePdf<TInput>(string mainFilePath, string rootDirectory, TInput input, CancellationToken ct)
     {
         var jsonInput = JsonSerializer.Serialize(input, JsonOptions);
 
@@ -69,21 +80,25 @@ public sealed class TypstRenderClient(IOptions<TypstOptions> options, ILogger<Ty
             WorkingDirectory = rootDirectory,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = true,
+            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
             UseShellExecute = false,
             CreateNoWindow = true,
         };
         // ArgumentList escapes every argument, so paths with spaces and the JSON input arrive unchanged.
-        // "-" writes the PDF to stdout, so no output file has to be cleaned up.
+        // "-" writes the PDF to stdout, so no output file has to be cleaned up, and reads the main file from stdin.
         string[] arguments =
         [
-            "compile", mainFilePath, "-",
+            "compile", "-", "-",
             "--format", "pdf",
+            "--pdf-standard", "a-2b",
             "--root", rootDirectory,
             "--diagnostic-format", "short",
             "--input", $"{JsonInputKey}={jsonInput}",
         ];
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
+        RestrictEnvironment(startInfo.Environment);
 
         Process process;
         try
@@ -112,6 +127,7 @@ public sealed class TypstRenderClient(IOptions<TypstOptions> options, ILogger<Ty
 
             try
             {
+                await WriteInput(process, GetMainFile(mainFilePath, rootDirectory), timeout.Token);
                 await Task.WhenAll(stdoutTask, stderrTask, process.WaitForExitAsync(timeout.Token));
             }
             catch (OperationCanceledException)
@@ -138,6 +154,40 @@ public sealed class TypstRenderClient(IOptions<TypstOptions> options, ILogger<Ty
 
             return pdf.ToArray();
         }
+    }
+
+    /// <summary>
+    /// Includes the document and then sets the date PDF/A requires, as documents may have removed it with
+    /// <c>date: none</c>
+    /// </summary>
+    private string GetMainFile(string mainFilePath, string rootDirectory)
+    {
+        var path = Path.GetRelativePath(rootDirectory, mainFilePath).Replace('\\', '/').Replace("\"", "\\\"");
+        var date = timeProvider.GetUtcNow().ToString(
+            "'year: 'yyyy', month: 'MM', day: 'dd', hour: 'HH', minute: 'mm', second: 'ss", CultureInfo.InvariantCulture);
+        return $"#include \"/{path}\"\n#set document(date: datetime({date}))\n";
+    }
+
+    private static async Task WriteInput(Process process, string input, CancellationToken ct)
+    {
+        try
+        {
+            await process.StandardInput.WriteAsync(input.AsMemory(), ct);
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // Typst exited before reading it, the exit code tells why
+        }
+    }
+
+    /// <summary>
+    /// Child processes inherit the environment, which contains the secrets of the app in production
+    /// </summary>
+    public static void RestrictEnvironment(IDictionary<string, string?> environment)
+    {
+        foreach (var name in environment.Keys.Where(x => !AllowedEnvironmentVariables.Contains(x)).ToList())
+            environment.Remove(name);
     }
 
     private void TryKill(Process process)

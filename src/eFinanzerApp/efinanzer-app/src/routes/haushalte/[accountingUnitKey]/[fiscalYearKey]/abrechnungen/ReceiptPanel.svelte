@@ -23,7 +23,9 @@
 	import { useDataLoader } from '#lib/api/data-loading.svelte.js';
 	import { mobile } from '#lib/reactivity/is-mobile.svelte.js';
 	import { cn } from '#lib/type-utils.js';
+	import ReceiptFileViewer from './ReceiptFileViewer.svelte';
 	import ReceiptForm, { TITLE_ID } from './ReceiptForm.svelte';
+	import type { ViewedFile } from './receipt-files.js';
 
 	interface Props {
 		open: boolean;
@@ -37,10 +39,20 @@
 		version: number;
 		/** Called after the receipt was saved, with its number */
 		onSaved: (number: string) => void;
+		/** Called after the receipt was signed or a signature withdrawn */
+		onSignaturesChanged?: () => void;
 	}
 
-	let { open = $bindable(), accountingUnitKey, fiscalYearKey, number, budgetPotGroups, version, onSaved }: Props =
-		$props();
+	let {
+		open = $bindable(),
+		accountingUnitKey,
+		fiscalYearKey,
+		number,
+		budgetPotGroups,
+		version,
+		onSaved,
+		onSignaturesChanged
+	}: Props = $props();
 
 	const receiptLoader = useDataLoader(fetchReceipt, 'Abrechnung konnte nicht geladen werden');
 
@@ -52,14 +64,31 @@
 
 	function handleKeydown(event: KeyboardEvent) {
 		// Escape in an open select or popover only closes that
-		if (event.key === 'Escape' && open && !event.defaultPrevented) open = false;
+		if (event.key !== 'Escape' || !open || event.defaultPrevented) return;
+		if (showViewer) viewedFile = undefined;
+		else open = false;
 	}
+
+	let viewedFile = $state.raw<ViewedFile>();
+	// On small screens files are only downloaded
+	const showViewer = $derived(open && viewedFile !== undefined && !mobile.current);
+
+	// The file belongs to the receipt that was shown
+	$effect(() => {
+		void open;
+		void number;
+		viewedFile = undefined;
+	});
 
 	// Only the receipt of the current number may fill the form, not one of an earlier load
 	const receipt = $derived(receiptLoader.value?.number === number ? receiptLoader.value : undefined);
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
+
+{#if showViewer && viewedFile}
+	<ReceiptFileViewer viewed={viewedFile} onClose={() => (viewedFile = undefined)} />
+{/if}
 
 {#if open}
 	<div
@@ -83,7 +112,7 @@
 		</Button>
 
 		{#if !number}
-			<ReceiptForm {accountingUnitKey} {fiscalYearKey} {budgetPotGroups} {onSaved} />
+			<ReceiptForm {accountingUnitKey} {fiscalYearKey} {budgetPotGroups} {onSaved} bind:viewedFile />
 		{:else if receiptLoader.error}
 			<h2 id={TITLE_ID} class="px-6 py-4 text-lg font-semibold">Abrechnung {number}</h2>
 			<div class="px-6">
@@ -97,7 +126,15 @@
 			<PageSpinner />
 		{:else}
 			{#key receipt}
-				<ReceiptForm {accountingUnitKey} {fiscalYearKey} {receipt} {budgetPotGroups} {onSaved} />
+				<ReceiptForm
+					{accountingUnitKey}
+					{fiscalYearKey}
+					{receipt}
+					{budgetPotGroups}
+					{onSaved}
+					{onSignaturesChanged}
+					bind:viewedFile
+				/>
 			{/key}
 		{/if}
 	</div>

@@ -19,6 +19,14 @@ public class TestAuthHandler(
 {
     public const string SchemeName = "Test";
     public const string GroupsHeader = "X-Test-Groups";
+    /// <summary>
+    /// Optional, <see cref="Username"/> if not given
+    /// </summary>
+    public const string UsernameHeader = "X-Test-Username";
+    /// <summary>
+    /// Optional, the token contains no name if not given
+    /// </summary>
+    public const string NameHeader = "X-Test-Name";
     public const string Username = "test-user";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -30,7 +38,11 @@ public class TestAuthHandler(
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(group => new Claim(UserClaims.GroupClaimType, group))
             .Append(new Claim("sub", "test-user"))
-            .Append(new Claim(UserClaims.UsernameClaimType, Username));
+            .Append(new Claim(UserClaims.UsernameClaimType,
+                Request.Headers.TryGetValue(UsernameHeader, out var username) ? username.ToString() : Username))
+            .Concat(Request.Headers.TryGetValue(NameHeader, out var name)
+                ? [new Claim(UserClaims.NameClaimType, name.ToString())]
+                : []);
 
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));

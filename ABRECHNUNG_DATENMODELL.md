@@ -29,7 +29,7 @@ Grundlage: `abrechnung.pdf` (Beispielabrechnung), Meeting-Notes 2026-08-20, best
 | `CreatedBy` | string | ja | Keycloak-Username | wer die Abrechnung angelegt hat |
 | `CreatedAt` / `UpdatedAt` | timestamp | ja | – | Audit |
 
-**Nicht gespeichert:** Unterschriften (Kassenwart/Finanzer) – die ausgedruckte, unterschriebene Version ist verbindlich, digital wird nicht unterschrieben (Meeting-Entscheidung).
+**Digitale Unterschriften** werden in einer eigenen Tabelle gespeichert (`ReceiptSignature`): wer (Benutzer, Name, Rollen) welches Dokument (Beleg/Kassenanordnung) in welchem Unterschriftsfeld wann unterschrieben hat, dazu ein Hash der unterschriebenen Daten und eine Signatur mit dem Schlüssel von eFinanzer. Ändern sich diese Daten, werden die Unterschriften widerrufen, aber nicht gelöscht. Buchungsdatum und Positionsstatus dürfen sich ändern. Die frühere Meeting-Entscheidung, digital nicht zu unterschreiben, ist überholt.
 
 ## 2. Belegpositionen (`ReceiptPosition`, neu)
 
@@ -79,7 +79,7 @@ Für das Empfänger-Autofill (letzte 5 Empfänger vorschlagen, Daten übernehmen
 - Summen: Einnahmen, Ausgaben, Ausgaben-Überhang
 - **Pfand als separate Zeile/Spalte**, aufsummiert
 - Protokollnummer (falls vorhanden)
-- Unterschriftsfelder: Kassenwart + Finanzer (leer zum Ausdrucken)
+- Unterschriftsfelder: Beleg mit Finanzer + zweitem Finanzbevollmächtigten, Kassenanordnung mit Finanzer
 - **Mindestens 12 Positionszeilen** im Template (Kontoführungsgebühren: 1 Position pro Monat)
 
 ## 6. Regeln

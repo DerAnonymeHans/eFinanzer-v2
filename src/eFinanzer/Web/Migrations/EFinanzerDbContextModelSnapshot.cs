@@ -25,6 +25,7 @@ namespace eFinanzer.Migrations
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "budget_pot_type", new[] { "expenditure", "income" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "payment_type", new[] { "bank", "cash" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_document_type", new[] { "cash_payment_order", "receipt" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_position_state", new[] { "booked", "payable", "planned" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "receipt_type", new[] { "budget_installment", "carryover", "standard" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_change_request_resolution", new[] { "approved", "dismissed" });
@@ -328,6 +329,45 @@ namespace eFinanzer.Migrations
                     b.ToTable("Receipts");
                 });
 
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptFile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("ReceiptId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SizeInBytes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiptId", "FileName")
+                        .IsUnique();
+
+                    b.ToTable("ReceiptFiles");
+                });
+
             modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptPosition", b =>
                 {
                     b.Property<int>("Id")
@@ -366,6 +406,115 @@ namespace eFinanzer.Migrations
                     b.HasIndex("ReceiptId");
 
                     b.ToTable("ReceiptPositions");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptPositionFile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("ReceiptPositionId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SizeInBytes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiptPositionId", "FileName")
+                        .IsUnique();
+
+                    b.ToTable("ReceiptPositionFiles");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptSignature", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DataHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<ReceiptDocumentType>("DocumentType")
+                        .HasColumnType("receipt_document_type");
+
+                    b.Property<int>("HashVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("KeyId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ReceiptId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevokedBy")
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("Signature")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("SignatureType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("SignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("UserRoles")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReceiptId", "DocumentType", "SignatureType")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAt\" IS NULL");
+
+                    b.HasIndex("ReceiptId", "DocumentType", "UserId")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAt\" IS NULL");
+
+                    b.ToTable("ReceiptSignatures");
                 });
 
             modelBuilder.Entity("eFinanzer.Common.Database.Models.RoleChangeRequest", b =>
@@ -551,10 +700,43 @@ namespace eFinanzer.Migrations
                     b.Navigation("FiscalYear");
                 });
 
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptFile", b =>
+                {
+                    b.HasOne("eFinanzer.Common.Database.Models.Receipt", "Receipt")
+                        .WithMany("Files")
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Receipt");
+                });
+
             modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptPosition", b =>
                 {
                     b.HasOne("eFinanzer.Common.Database.Models.Receipt", "Receipt")
                         .WithMany("Positions")
+                        .HasForeignKey("ReceiptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Receipt");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptPositionFile", b =>
+                {
+                    b.HasOne("eFinanzer.Common.Database.Models.ReceiptPosition", "ReceiptPosition")
+                        .WithMany("Files")
+                        .HasForeignKey("ReceiptPositionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ReceiptPosition");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptSignature", b =>
+                {
+                    b.HasOne("eFinanzer.Common.Database.Models.Receipt", "Receipt")
+                        .WithMany()
                         .HasForeignKey("ReceiptId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -597,7 +779,14 @@ namespace eFinanzer.Migrations
 
             modelBuilder.Entity("eFinanzer.Common.Database.Models.Receipt", b =>
                 {
+                    b.Navigation("Files");
+
                     b.Navigation("Positions");
+                });
+
+            modelBuilder.Entity("eFinanzer.Common.Database.Models.ReceiptPosition", b =>
+                {
+                    b.Navigation("Files");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,7 +1,9 @@
 using eFinanzer.Common.Database;
 using eFinanzer.Common.Database.Models;
+using eFinanzer.Features.ManageReceipts.Models;
 using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.CreateReceipt.Models;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -14,6 +16,7 @@ public interface ICreateReceiptTask
 
 public class CreateReceiptTask(
     EFinanzerDbContext context,
+    IManageReceiptFilesTask manageReceiptFilesTask,
     TimeProvider timeProvider,
     ILogger<CreateReceiptTask> logger
     ) : ICreateReceiptTask
@@ -43,6 +46,8 @@ public class CreateReceiptTask(
             ReceiptValidation.ValidatePositionCount(command.Positions?.Length),
             .. command.Positions?.Select((x, i) => ReceiptValidation.ValidatePosition(i, x.Description, x.Comment,
                 x.Amount, x.DepositAmount, x.State)) ?? [],
+            ReceiptFileValidation.Validate(command.Files, command.Positions?.Select(x => x.Files) ?? [], command.Uploads,
+                allowExisting: false),
         ];
         var failedValidation = validations.FirstOrDefault(x => x.IsError);
         if (failedValidation is not null)
@@ -55,13 +60,19 @@ public class CreateReceiptTask(
         if (referenceValidation.IsError)
             return referenceValidation.Error;
 
+        var uploadHashes = await manageReceiptFilesTask.ComputeHashes(command.Uploads, ct);
+
         for (var saveAttempt = 1; ; saveAttempt++)
         {
             var number = await FindFreeNumber(command.AccountingUnitKey, command.FiscalYearKey, ct);
             if (number is null)
                 return new ReceiptNumbersExhaustedError(command.AccountingUnitKey, command.FiscalYearKey);
 
-            context.Receipts.Add(CreateReceipt(command, number, budgetPotKey));
+            var receipt = CreateReceipt(command, number, budgetPotKey);
+            var newFiles = AddFiles(receipt, command, uploadHashes);
+
+            await using var transaction = await context.Database.BeginTransactionAsync(ct);
+            context.Receipts.Add(receipt);
             try
             {
                 await context.SaveChangesAsync(ct);
@@ -75,6 +86,13 @@ public class CreateReceiptTask(
                 context.ChangeTracker.Clear();
                 continue;
             }
+
+            var storeResult = await manageReceiptFilesTask.Store(command.AccountingUnitKey, command.FiscalYearKey, number,
+                newFiles, ct);
+            if (storeResult.IsError)
+                return storeResult.Error;
+
+            await transaction.CommitAsync(CancellationToken.None);
 
             logger.LogInformation("Created receipt {ReceiptNumber} in fiscal year {FiscalYearKey} of accounting unit {AccountingUnitKey}",
                 number, command.FiscalYearKey, command.AccountingUnitKey);
@@ -130,6 +148,7 @@ public class CreateReceiptTask(
             Type = command.Type,
             Correspondent = command.Correspondent?.ToEntity(),
             BudgetPotKey = budgetPotKey,
+            Files = [],
             Positions = command.Positions
                 .Select(x => new ReceiptPosition
                 {
@@ -142,8 +161,55 @@ public class CreateReceiptTask(
                     Amount = x.Amount,
                     DepositAmount = x.DepositAmount,
                     State = x.State,
+                    Files = [],
                 })
                 .ToList(),
         };
+    }
+
+    /// <summary>
+    /// Adds the file entries to the receipt and its positions. Returns the files to store by their names.
+    /// </summary>
+    private static Dictionary<string, IFormFile> AddFiles(Receipt receipt, CreateReceiptCommand command,
+        Dictionary<IFormFile, string> uploadHashes)
+    {
+        var newFiles = new Dictionary<string, IFormFile>();
+
+        foreach (var upload in GetUploads(command.Files))
+        {
+            var fileName = ReceiptFileNaming.GetStorageName(upload.FileName, newFiles.Keys);
+            newFiles.Add(fileName, upload);
+            receipt.Files!.Add(new ReceiptFile
+            {
+                ReceiptId = 0,
+                FileName = fileName,
+                SizeInBytes = upload.Length,
+                Sha256 = uploadHashes[upload],
+                CreatedAt = receipt.CreatedAt,
+                CreatorId = command.CreatorId,
+            });
+        }
+
+        foreach (var (position, input) in receipt.Positions!.Zip(command.Positions))
+        {
+            foreach (var upload in GetUploads(input.Files))
+            {
+                var fileName = ReceiptFileNaming.GetStorageName(upload.FileName, newFiles.Keys);
+                newFiles.Add(fileName, upload);
+                position.Files!.Add(new ReceiptPositionFile
+                {
+                    ReceiptPositionId = 0,
+                    FileName = fileName,
+                    SizeInBytes = upload.Length,
+                    Sha256 = uploadHashes[upload],
+                    CreatedAt = receipt.CreatedAt,
+                    CreatorId = command.CreatorId,
+                });
+            }
+        }
+
+        return newFiles;
+
+        IEnumerable<IFormFile> GetUploads(ReceiptFileInput[] files) => files.Select(x => command.Uploads.GetFile(x.Content!)!);
     }
 }

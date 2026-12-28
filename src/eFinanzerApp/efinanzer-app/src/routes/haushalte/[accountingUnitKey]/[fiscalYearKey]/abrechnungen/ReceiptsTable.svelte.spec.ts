@@ -6,7 +6,7 @@ import { toast } from 'svelte-sonner';
 import apiClient from '#lib/api/client.js';
 import type { PaymentType, ReceiptListItem } from '#lib/api/types.js';
 import { failed, ok } from '../../../../../test-utils';
-import ReceiptsTable from './ReceiptsTable.svelte';
+import ReceiptsTable, { type ReceiptColumn } from './ReceiptsTable.svelte';
 
 vi.mock('#lib/api/client.js', () => ({
 	default: { GET: vi.fn(), DELETE: vi.fn() }
@@ -53,11 +53,11 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-function renderTable() {
+function renderTable(columns: ReceiptColumn[] = ['number', 'purpose']) {
 	const props = $state({
 		accountingUnitKey: 'fsr-dit',
 		fiscalYearKey: '2027',
-		columns: ['number', 'purpose'] as ('number' | 'purpose')[],
+		columns,
 		version: 0,
 		onSelect: () => {},
 		onDeleted: () => {}
@@ -140,4 +140,22 @@ test('notices when a selected receipt became a cash receipt', async () => {
 	props.version++;
 
 	await expect.element(paymentOrderButton()).toBeInTheDocument();
+});
+
+test('counts the signatures and lists the missing ones', async () => {
+	const slots = (...signed: boolean[]) =>
+		[
+			{ documentType: 'Receipt', signatureType: 'finance-officer' },
+			{ documentType: 'Receipt', signatureType: 'second-finance-authorized-user' }
+		].map((slot, index) => ({ ...slot, isSigned: signed[index] }));
+	receipts = [
+		{ ...receipt('A1', 'Bank'), signatureSlots: slots(true, false) } as ReceiptListItem,
+		{ ...receipt('B2', 'Bank'), signatureSlots: slots(true, true) } as ReceiptListItem
+	];
+	renderTable(['number', 'signatures']);
+
+	const incomplete = page.getByText('1/2');
+	await expect.element(incomplete).toHaveAttribute('title', expect.stringContaining('Abrechnung: Zweiter Finanz'));
+	await expect.element(incomplete).toHaveClass('text-destructive');
+	await expect.element(page.getByText('2/2')).not.toHaveClass('text-destructive');
 });

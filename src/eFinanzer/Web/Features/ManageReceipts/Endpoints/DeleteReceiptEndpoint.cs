@@ -4,6 +4,7 @@ using eFinanzer.Common.Auth;
 using eFinanzer.Common.Endpoints;
 using eFinanzer.Common.Results.Errors;
 using eFinanzer.Features.ManageReceipts.Tasks.DeleteReceipt;
+using eFinanzer.Features.ManageReceipts.Tasks.ManageReceiptFiles.Errors;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,7 +19,8 @@ public class DeleteReceiptEndpoint : IEndpoint
 
     private static async Task<Results<
         NoContent,
-        NotFound<NotFoundError>>> Handle(
+        NotFound<NotFoundError>,
+        InternalServerError<DeleteReceiptFileError>>> Handle(
         [FromQuery] string accountingUnitKey,
         [FromQuery] string fiscalYearKey,
         [FromQuery] string number,
@@ -38,6 +40,7 @@ public class DeleteReceiptEndpoint : IEndpoint
         return result.Error switch
         {
             NotFoundError error => TypedResults.NotFound(error),
+            DeleteReceiptFileError error => TypedResults.InternalServerError(error),
             _ => throw new UnreachableException($"Unhandled error: {result.Error}")
         };
     }

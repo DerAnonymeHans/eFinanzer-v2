@@ -60,4 +60,9 @@ public record GetReceiptListDto
     /// Earliest state of the positions, null if the receipt has no positions
     /// </summary>
     public ReceiptPositionState? State { get; init; }
+
+    /// <summary>
+    /// All signature slots of the documents of the receipt, signed or not
+    /// </summary>
+    public required ReceiptListSignatureSlotDto[] SignatureSlots { get; init; }
 }
