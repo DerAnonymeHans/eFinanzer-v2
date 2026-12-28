@@ -5,6 +5,7 @@ import { toast } from 'svelte-sonner';
 import apiClient from '#lib/api/client.js';
 import type { PaymentType, Receipt } from '#lib/api/types.js';
 import { ok } from '../../../../../test-utils';
+import TestTooltipProvider from '../../../../../TestTooltipProvider.svelte';
 import ReceiptForm from './ReceiptForm.svelte';
 
 vi.mock('#lib/api/client.js', () => ({
@@ -30,20 +31,23 @@ function receipt(paymentType: PaymentType): Receipt {
 		budgetPot: { key: '1.1', name: 'Feste' },
 		correspondent: null,
 		updatedAt: '2027-01-11T10:00:00.123456+00:00',
-		files: [{ id: 3, fileName: 'fsr-dit_2027_A1B_Protokoll.pdf' }],
+		files: [{ id: 3, fileName: 'fsr-dit_2027_A1B_Protokoll.pdf', sizeInBytes: 1536 }],
 		positions: [
-			{ id: 7, description: 'Getränke', comment: null, amount: -15, depositAmount: 4, state: 'Planned', files: [{ id: 5 }, { id: 6 }] }
+			{ id: 7, description: 'Getränke', comment: null, amount: -15, depositAmount: 4, state: 'Planned', files: [{ id: 5, fileName: 'scan.pdf', sizeInBytes: 2048 }] }
 		]
 	} as unknown as Receipt;
 }
 
 function renderForm(value?: Receipt) {
-	render(ReceiptForm, {
-		accountingUnitKey: 'fsr-dit',
-		fiscalYearKey: '2027',
-		receipt: value,
-		budgetPotGroups: [],
-		onSaved: () => {}
+	render(TestTooltipProvider, {
+		component: ReceiptForm,
+		componentProps: {
+			accountingUnitKey: 'fsr-dit',
+			fiscalYearKey: '2027',
+			receipt: value,
+			budgetPotGroups: [],
+			onSaved: () => {}
+		}
 	});
 }
 
@@ -145,7 +149,7 @@ test('still sends the ids of the positions and files when saving', async () => {
 			amount: -15,
 			depositAmount: 4,
 			state: 'Planned',
-			files: [{ id: 5 }, { id: 6 }]
+			files: [{ id: 5 }]
 		}
 	]);
 	expect(data.files).toEqual([{ id: 3 }]);
@@ -159,4 +163,67 @@ test('tells that the receipt was changed by someone else', async () => {
 	await page.getByRole('button', { name: 'Speichern' }).click();
 
 	await expect.poll(() => (toast.error as Mock).mock.calls[0]?.[0]).toContain('inzwischen von jemand anderem geändert');
+});
+
+const pdf = (name: string, size = 4) => new File([new Uint8Array(size)], name, { type: 'application/pdf' });
+const invoiceInput = (position: number) => page.getByTestId(`Rechnung zu Position ${position} hinzufügen`);
+const sentForm = (call: [string, { body: { data: unknown }; bodySerializer: (body: unknown) => FormData }]) =>
+	call[1].bodySerializer(call[1].body);
+
+test('uploads one invoice per position, which makes a planned position payable', async () => {
+	api.PUT.mockResolvedValue({ response: new Response(null, { status: 204 }) });
+	renderForm(receipt('Bank'));
+
+	await expect.element(invoiceInput(1)).not.toBeInTheDocument();
+	await page.getByRole('button', { name: 'Rechnung der Position 1 entfernen' }).click();
+	await invoiceInput(1).upload(pdf('Neu.pdf'));
+	await expect.element(invoiceInput(1)).not.toBeInTheDocument();
+	await expect.element(page.getByLabelText('Status der Position 1')).toHaveTextContent('Erwartet');
+	await page.getByTestId('Datei hinzufügen').upload([pdf('A.pdf'), pdf('B.pdf')]);
+	await page.getByRole('button', { name: 'fsr-dit_2027_A1B_Protokoll.pdf entfernen' }).click();
+	await page.getByRole('button', { name: 'Speichern' }).click();
+
+	await expect.poll(() => api.PUT.mock.calls.length).toBe(1);
+	const form = sentForm(api.PUT.mock.calls[0] as never);
+	const data = JSON.parse(form.get('data') as string);
+	const uploadName = (file: { content: string }) => (form.get(file.content) as File).name;
+	expect(data.positions).toHaveLength(1);
+	expect(data.positions[0].state).toBe('Payable');
+	expect(data.positions[0].files.map(uploadName)).toEqual(['Neu.pdf']);
+	expect(data.files.map(uploadName)).toEqual(['A.pdf', 'B.pdf']);
+});
+
+test('keeps a booked position booked when an invoice is added', async () => {
+	const value = receipt('Bank');
+	value.positions[0].state = 'Booked';
+	value.positions[0].files = [];
+	renderForm(value);
+
+	await invoiceInput(1).upload(pdf('Neu.pdf'));
+
+	await expect.element(invoiceInput(1)).not.toBeInTheDocument();
+	await expect.element(page.getByLabelText('Status der Position 1')).toHaveTextContent('Gebucht');
+});
+
+test('rejects files the API would not accept', async () => {
+	renderForm();
+
+	await invoiceInput(1).upload(pdf('leer.pdf', 0));
+	await page.getByTestId('Datei hinzufügen').upload(pdf('gross.pdf', 10 * 1024 * 1024 + 1));
+
+	await expect
+		.poll(() => (toast.error as Mock).mock.calls)
+		.toEqual([['leer.pdf: Die Datei ist leer'], ['gross.pdf: Höchstens 10 MB']]);
+	await expect.element(invoiceInput(1)).toBeInTheDocument();
+});
+
+test('a position with only an invoice is not dropped', async () => {
+	renderForm();
+
+	await invoiceInput(1).upload(pdf('Neu.pdf'));
+
+	await expect.element(invoiceInput(2)).toBeInTheDocument();
+	await page.getByRole('button', { name: 'Erstellen' }).click();
+	await expect.element(page.getByLabelText('Beschreibung der Position 1')).toHaveAttribute('aria-invalid', 'true');
+	expect(api.POST).not.toHaveBeenCalled();
 });

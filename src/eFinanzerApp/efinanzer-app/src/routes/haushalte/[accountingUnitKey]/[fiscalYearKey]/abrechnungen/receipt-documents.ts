@@ -46,7 +46,7 @@ async function renderDocument(
 	}
 }
 
-function saveFile(content: Blob, fileName: string) {
+export function saveFile(content: Blob, fileName: string) {
 	const url = URL.createObjectURL(content);
 	const link = document.createElement('a');
 	link.href = url;

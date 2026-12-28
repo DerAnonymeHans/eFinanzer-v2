@@ -26,8 +26,11 @@ test('names nested fields like the form binding of the backend', () => {
 	]);
 });
 
-test('sends JSON in a field of its own', () => {
-	const form = toJsonForm({ data: { bookedAt: null, positions: [] } });
+test('sends JSON and files in fields of their own', () => {
+	const form = toJsonForm({ data: { bookedAt: null, positions: [] } }, [
+		{ key: 'new-1', file: new File(['pdf'], 'Rechnung.pdf') }
+	]);
 
-	expect([...form.entries()]).toEqual([['data', '{"bookedAt":null,"positions":[]}']]);
+	expect(form.get('data')).toBe('{"bookedAt":null,"positions":[]}');
+	expect((form.get('new-1') as File).name).toBe('Rechnung.pdf');
 });
