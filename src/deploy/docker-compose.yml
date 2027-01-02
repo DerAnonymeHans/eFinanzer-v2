@@ -6,7 +6,7 @@ services:
       - "80:80"
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-    # nginx refuses to start while a proxy_pass host cannot be resolved, so every upstream has to exist first
+    # Upstreams are resolved per request (see resolver in nginx.conf), so this only orders the initial start
     depends_on:
       keycloak:
         condition: service_started
@@ -39,6 +39,7 @@ services:
     networks:
       - web-net
       - efinanzer-net
+    restart: unless-stopped
 
   efinanzer_postgres:
     image: postgres:16-alpine
